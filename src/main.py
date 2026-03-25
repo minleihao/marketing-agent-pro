@@ -58,6 +58,8 @@ THINKING_DEPTH_MULTIPLIERS = {
     "high": 4,
 }
 ORCHESTRATOR_ENABLED = os.getenv("NOVARED_ORCHESTRATOR_ENABLED", "1").strip() not in {"0", "false", "False"}
+INTERNAL_PLACEHOLDER_RE = re.compile(r"_?CODE\d+__?", re.IGNORECASE)
+PLAIN_TEXT_FENCE_RE = re.compile(r"```(?:text|markdown|md)?\s*\n(.*?)\n```", re.IGNORECASE | re.DOTALL)
 
 def _get_agent(model_id: str) -> Agent:
     # Do not share Agent instances across requests.
@@ -290,6 +292,27 @@ def _extract_json_candidate(text: str) -> str:
     return "{}"
 
 
+def _strip_plain_text_fences(text: str) -> str:
+    def _replace(match: re.Match[str]) -> str:
+        body = match.group(1).strip()
+        if not body:
+            return ""
+        return body
+
+    return PLAIN_TEXT_FENCE_RE.sub(_replace, text)
+
+
+def _cleanup_user_facing_text(text: str) -> str:
+    cleaned = (text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not cleaned:
+        return ""
+    cleaned = _strip_plain_text_fences(cleaned)
+    cleaned = INTERNAL_PLACEHOLDER_RE.sub("[Confirm required detail]", cleaned)
+    cleaned = re.sub(r"\n{4,}", "\n\n\n", cleaned)
+    cleaned = re.sub(r"[ \t]+\n", "\n", cleaned)
+    return cleaned.strip()
+
+
 def _safe_json_loads(text: str, default: Any) -> Any:
     try:
         return json.loads(_extract_json_candidate(text))
@@ -447,7 +470,9 @@ def _compose_orchestrator_message(orchestrator_payload: dict[str, Any], output_s
             blocks.append(_format_evaluation_section(orchestrator_payload.get("evaluation") or {}))
 
     combined = "\n\n---\n\n".join([block for block in blocks if block.strip()])
-    return combined.strip() or str(orchestrator_payload.get("generated_output", "")).strip()
+    return _cleanup_user_facing_text(combined) or _cleanup_user_facing_text(
+        str(orchestrator_payload.get("generated_output", "")).strip()
+    )
 
 
 def _normalize_experiment_hypothesis(item: Any) -> dict[str, str]:
@@ -823,7 +848,7 @@ def invoke(payload: Dict[str, Any]):
                         language_rules=language_rules,
                     )
                     result = agent(final_prompt)
-                    message = _extract_message_text(result)
+                    message = _cleanup_user_facing_text(_extract_message_text(result))
                 else:
                     orchestrator_payload = _run_marketing_orchestration(
                         agent=agent,
@@ -850,7 +875,7 @@ def invoke(payload: Dict[str, Any]):
                     language_rules=language_rules,
                 )
                 result = agent(final_prompt)
-                message = _extract_message_text(result)
+                message = _cleanup_user_facing_text(_extract_message_text(result))
         else:
             final_prompt = chat_prompt(
                 user_prompt=user_prompt,
@@ -858,7 +883,7 @@ def invoke(payload: Dict[str, Any]):
                 context_block=extra,
             )
             result = agent(final_prompt)
-            message = _extract_message_text(result)
+            message = _cleanup_user_facing_text(_extract_message_text(result))
 
         if not message:
             raise RuntimeError("Agent returned an invalid response payload.")
@@ -968,7 +993,7 @@ def invoke_stream(payload: Dict[str, Any], on_delta: Callable[[str], None] | Non
                         extra=extra,
                         language_rules=language_rules,
                     )
-                    message = _stream_agent_text(agent, final_prompt, on_delta=on_delta)
+                    message = _cleanup_user_facing_text(_stream_agent_text(agent, final_prompt, on_delta=on_delta))
                 else:
                     orchestrator_payload = _run_marketing_orchestration(
                         agent=agent,
@@ -997,10 +1022,10 @@ def invoke_stream(payload: Dict[str, Any], on_delta: Callable[[str], None] | Non
                     language_rules=language_rules,
                 )
                 if on_delta:
-                    message = _stream_agent_text(agent, final_prompt, on_delta=on_delta)
+                    message = _cleanup_user_facing_text(_stream_agent_text(agent, final_prompt, on_delta=on_delta))
                 else:
                     result = agent(final_prompt)
-                    message = _extract_message_text(result)
+                    message = _cleanup_user_facing_text(_extract_message_text(result))
         else:
             final_prompt = chat_prompt(
                 user_prompt=user_prompt,
@@ -1008,10 +1033,10 @@ def invoke_stream(payload: Dict[str, Any], on_delta: Callable[[str], None] | Non
                 context_block=extra,
             )
             if on_delta:
-                message = _stream_agent_text(agent, final_prompt, on_delta=on_delta)
+                message = _cleanup_user_facing_text(_stream_agent_text(agent, final_prompt, on_delta=on_delta))
             else:
                 result = agent(final_prompt)
-                message = _extract_message_text(result)
+                message = _cleanup_user_facing_text(_extract_message_text(result))
 
         if not message:
             raise RuntimeError("Agent returned an invalid response payload.")

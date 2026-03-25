@@ -88,8 +88,21 @@ DEFAULT_SHARED_CONVERSATIONS = (
             (
                 "user",
                 (
-                    "Create a launch-ready marketing package for a B2B analytics platform aimed at operations leaders. "
-                    "Include email and LinkedIn guidance, keep the tone credible, and avoid hype."
+                    "## Marketing Request\n\n"
+                    "**Prompt**\n"
+                    "Create a launch-ready marketing package for a B2B analytics platform aimed at operations leaders.\n\n"
+                    "**Channels**\n"
+                    "email, linkedin\n\n"
+                    "**Product**\n"
+                    "B2B analytics platform\n\n"
+                    "**Audience**\n"
+                    "operations leaders\n\n"
+                    "**Objective**\n"
+                    "Launch the product with channel-ready messaging that feels credible and practical.\n\n"
+                    "**Extra Requirements**\n"
+                    "Include both email and LinkedIn guidance. Keep the tone credible and avoid hype.\n\n"
+                    "**Output Sections**\n"
+                    "Marketing Content"
                 ),
             ),
             (
@@ -127,18 +140,48 @@ DEFAULT_SHARED_CONVERSATIONS = (
         "messages": (
             (
                 "user",
-                "What is a practical agenda for a weekly marketing check-in that keeps the team aligned without wasting time?",
+                (
+                    "I run a weekly marketing leadership sync for a lean US SaaS team covering demand gen, lifecycle, "
+                    "content, and product marketing. Give me a practical 45-minute agenda that keeps the meeting "
+                    "decision-oriented, includes timing and owners, and show a simple scorecard we can reuse every week."
+                ),
             ),
             (
                 "assistant",
                 (
-                    "A good 30-minute weekly marketing check-in usually works best with five blocks:\n\n"
-                    "1. **Performance snapshot**: Review the two or three metrics that matter most this week.\n"
-                    "2. **Campaign progress**: Confirm what shipped, what slipped, and why.\n"
-                    "3. **Risks and blockers**: Surface dependencies early instead of leaving them for side conversations.\n"
-                    "4. **Decisions needed**: Spend real time on tradeoffs that need leadership input.\n"
-                    "5. **Next actions**: End with owners, deadlines, and one clear priority per workstream.\n\n"
-                    "If the team keeps drifting into status updates, switch to a written pre-read and use the meeting only for decisions and blockers."
+                    "## Weekly Marketing Leadership Sync\n\n"
+                    "**Best use case:** A 6-8 person US SaaS marketing team with shared accountability across demand gen, "
+                    "lifecycle, content, and product marketing.\n\n"
+                    "**Operating rule:** Anything that is pure status belongs in the pre-read. Live meeting time is for "
+                    "variance, blockers, and decisions.\n\n"
+                    "## Recommended Agenda (45 minutes)\n\n"
+                    "| Block | Time | Owner | What happens live |\n"
+                    "| --- | --- | --- | --- |\n"
+                    "| KPI pulse | 8 min | Marketing ops or analytics lead | Review only red or yellow movement versus target; skip green metrics |\n"
+                    "| Priority campaign review | 10 min | Channel owners | One sentence each: on track, at risk, or blocked |\n"
+                    "| Decisions needed this week | 12 min | Marketing lead | Resolve budget shifts, launch timing, messaging changes, and escalation items |\n"
+                    "| Cross-functional blockers | 8 min | Team leads | Surface dependencies on sales, product, design, or legal |\n"
+                    "| Commitments and next steps | 7 min | Meeting lead | Confirm owner, deadline, and expected outcome for each action |\n\n"
+                    "## Async Pre-Read (send 2 hours before)\n\n"
+                    "- KPI snapshot versus target\n"
+                    "- Major campaign wins, slips, and risks\n"
+                    "- Launch calendar changes\n"
+                    "- Open approvals or dependencies\n"
+                    "- Decisions requested from the group\n\n"
+                    "## Reusable Weekly Scorecard\n\n"
+                    "| Area | KPI | Target | Current | Trend | Owner | Action Needed |\n"
+                    "| --- | --- | --- | --- | --- | --- | --- |\n"
+                    "| Demand Gen | Pipeline sourced | Weekly goal | Actual | Up / Flat / Down | Demand gen lead | Increase spend, refresh creative, or hold |\n"
+                    "| Lifecycle | Demo-to-opportunity conversion | Target rate | Actual | Up / Flat / Down | Lifecycle lead | Test nurture or tighten handoff |\n"
+                    "| Content | Content influenced sessions or leads | Weekly goal | Actual | Up / Flat / Down | Content lead | Repurpose winners or cut low-value work |\n"
+                    "| Product Marketing | Launch milestones completed | Planned | Actual | On track / At risk | PMM lead | Escalate dependencies or adjust launch scope |\n\n"
+                    "## Facilitator Notes\n\n"
+                    "- Open with: **What changed this week that requires action?**\n"
+                    "- Cap routine updates at 60 seconds per owner.\n"
+                    "- If a debate runs longer than 5 minutes, assign a smaller working group and move on.\n"
+                    "- Close by reading back owners, deadlines, and one headline priority for the week.\n\n"
+                    "## Common Failure Mode\n\n"
+                    "If the meeting turns into a channel-by-channel status tour, move details into the document and keep the room focused on decisions, risks, and resourcing."
                 ),
             ),
         ),
@@ -352,6 +395,21 @@ def _ensure_default_shared_conversations(
                 created_at,
             ),
         )
+        if item.get("kb_key") and item.get("kb_version"):
+            conn.execute(
+                """
+                INSERT INTO conversation_kb_bindings (
+                    conversation_id, kb_key, kb_version, sort_order, created_at
+                )
+                VALUES (?, ?, ?, 0, ?)
+                """,
+                (
+                    conversation_id,
+                    item["kb_key"],
+                    item["kb_version"],
+                    created_at,
+                ),
+            )
         for role, content in item["messages"]:
             message_time = now_utc().isoformat()
             conn.execute(
@@ -368,8 +426,42 @@ def _create_common_indexes(conn: Any) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_messages_conversation_id ON messages(conversation_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_documents_conversation_id ON documents(conversation_id)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_document_chunks_conversation_id ON document_chunks(conversation_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_conversation_kb_bindings_conversation_id ON conversation_kb_bindings(conversation_id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_conversation_kb_bindings_key_version ON conversation_kb_bindings(kb_key, kb_version)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_kb_update_proposals_owner_status ON kb_update_proposals(owner_id, status)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_kb_update_proposals_proposer_status ON kb_update_proposals(proposer_id, status)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_login_attempts_username_time ON login_attempts(username, created_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_login_attempts_ip_time ON login_attempts(ip_address, created_at)")
+
+
+def _ensure_conversation_kb_bindings_from_legacy(conn: Any) -> None:
+    rows = conn.execute(
+        """
+        SELECT id, kb_key, kb_version, COALESCE(updated_at, created_at) AS bound_at
+        FROM conversations
+        WHERE kb_key IS NOT NULL AND kb_version IS NOT NULL
+        """
+    ).fetchall()
+    for row in rows:
+        exists = conn.execute(
+            """
+            SELECT 1
+            FROM conversation_kb_bindings
+            WHERE conversation_id = ? AND kb_key = ? AND kb_version = ?
+            """,
+            (row["id"], row["kb_key"], row["kb_version"]),
+        ).fetchone()
+        if exists:
+            continue
+        conn.execute(
+            """
+            INSERT INTO conversation_kb_bindings (
+                conversation_id, kb_key, kb_version, sort_order, created_at
+            )
+            VALUES (?, ?, ?, 0, ?)
+            """,
+            (row["id"], row["kb_key"], row["kb_version"], row["bound_at"] or now_utc().isoformat()),
+        )
 
 
 def _init_db_sqlite(conn: Any, *, default_model_id: str, default_thinking_depth: str) -> None:
@@ -459,6 +551,42 @@ def _init_db_sqlite(conn: Any, *, default_model_id: str, default_thinking_depth:
             notes TEXT,
             created_at TEXT NOT NULL,
             UNIQUE(kb_key, version)
+        );
+
+        CREATE TABLE IF NOT EXISTS conversation_kb_bindings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            conversation_id INTEGER NOT NULL,
+            kb_key TEXT NOT NULL,
+            kb_version INTEGER NOT NULL,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            UNIQUE(conversation_id, kb_key, kb_version),
+            FOREIGN KEY(conversation_id) REFERENCES conversations(id)
+        );
+
+        CREATE TABLE IF NOT EXISTS kb_update_proposals (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            kb_key TEXT NOT NULL,
+            base_version INTEGER NOT NULL,
+            owner_id INTEGER NOT NULL,
+            proposer_id INTEGER NOT NULL,
+            visibility TEXT NOT NULL DEFAULT 'private',
+            share_group_id INTEGER,
+            proposed_kb_name TEXT NOT NULL,
+            proposed_brand_voice TEXT,
+            proposed_positioning_json TEXT NOT NULL DEFAULT '{}',
+            proposed_glossary_json TEXT NOT NULL DEFAULT '[]',
+            proposed_forbidden_words_json TEXT NOT NULL DEFAULT '[]',
+            proposed_required_terms_json TEXT NOT NULL DEFAULT '[]',
+            proposed_claims_policy_json TEXT NOT NULL DEFAULT '{}',
+            proposed_examples_json TEXT,
+            proposed_notes TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            review_note TEXT,
+            reviewer_id INTEGER,
+            approved_version INTEGER,
+            created_at TEXT NOT NULL,
+            reviewed_at TEXT
         );
 
         CREATE TABLE IF NOT EXISTS groups (
@@ -552,6 +680,7 @@ def _init_db_sqlite(conn: Any, *, default_model_id: str, default_thinking_depth:
     if "share_group_id" not in kb_cols:
         conn.execute("ALTER TABLE brand_kb_versions ADD COLUMN share_group_id INTEGER")
 
+    _ensure_conversation_kb_bindings_from_legacy(conn)
     _create_common_indexes(conn)
 
 
@@ -647,6 +776,43 @@ def _init_db_postgres(conn: Any, *, default_model_id: str, default_thinking_dept
         )
         """,
         """
+        CREATE TABLE IF NOT EXISTS conversation_kb_bindings (
+            id BIGSERIAL PRIMARY KEY,
+            conversation_id BIGINT NOT NULL REFERENCES conversations(id),
+            kb_key TEXT NOT NULL,
+            kb_version INTEGER NOT NULL,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            UNIQUE(conversation_id, kb_key, kb_version)
+        )
+        """,
+        """
+        CREATE TABLE IF NOT EXISTS kb_update_proposals (
+            id BIGSERIAL PRIMARY KEY,
+            kb_key TEXT NOT NULL,
+            base_version INTEGER NOT NULL,
+            owner_id BIGINT NOT NULL,
+            proposer_id BIGINT NOT NULL,
+            visibility TEXT NOT NULL DEFAULT 'private',
+            share_group_id BIGINT,
+            proposed_kb_name TEXT NOT NULL,
+            proposed_brand_voice TEXT,
+            proposed_positioning_json TEXT NOT NULL DEFAULT '{}',
+            proposed_glossary_json TEXT NOT NULL DEFAULT '[]',
+            proposed_forbidden_words_json TEXT NOT NULL DEFAULT '[]',
+            proposed_required_terms_json TEXT NOT NULL DEFAULT '[]',
+            proposed_claims_policy_json TEXT NOT NULL DEFAULT '{}',
+            proposed_examples_json TEXT,
+            proposed_notes TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            review_note TEXT,
+            reviewer_id BIGINT,
+            approved_version INTEGER,
+            created_at TEXT NOT NULL,
+            reviewed_at TEXT
+        )
+        """,
+        """
         CREATE TABLE IF NOT EXISTS groups (
             id BIGSERIAL PRIMARY KEY,
             name TEXT NOT NULL,
@@ -720,6 +886,7 @@ def _init_db_postgres(conn: Any, *, default_model_id: str, default_thinking_dept
     conn.execute("ALTER TABLE brand_kb_versions ADD COLUMN IF NOT EXISTS share_group_id BIGINT")
     conn.execute("UPDATE brand_kb_versions SET owner_id = 1 WHERE owner_id IS NULL")
 
+    _ensure_conversation_kb_bindings_from_legacy(conn)
     _create_common_indexes(conn)
 
 

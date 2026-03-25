@@ -199,7 +199,21 @@ class PostgresConnectionAdapter:
         rows = list(seq_of_params)
         if not rows:
             return None
-        cur = self._conn.executemany(pg_sql, rows)
+        cursor_factory = getattr(self._conn, "cursor", None)
+        if callable(cursor_factory):
+            cur = cursor_factory()
+            try:
+                cur.executemany(pg_sql, rows)
+            except Exception:
+                try:
+                    cur.close()
+                except Exception:
+                    pass
+                raise
+        else:
+            cur = self._conn.execute(pg_sql, rows[0])
+            for params in rows[1:]:
+                self._conn.execute(pg_sql, params)
         if _is_write_statement(pg_sql):
             self.total_changes += len(rows)
         return cur
@@ -261,4 +275,3 @@ def hash_password(password: str, salt_hex: str | None = None) -> tuple[str, str]
 def verify_password(password: str, salt_hex: str, password_hash: str) -> bool:
     _salt, candidate = hash_password(password, salt_hex)
     return hmac.compare_digest(candidate, password_hash)
-

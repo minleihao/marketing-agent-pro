@@ -11,6 +11,7 @@ requires-python = ">=3.10"
 dependencies = [
     "aws-opentelemetry-distro >= 0.10.0",
     "bedrock-agentcore >= 1.0.3",
+    "esprima >= 4.0.1",
     "flask >= 3.0.0",
     "fastapi >= 0.115.0",
     "psycopg[binary] >= 3.2.0",
@@ -20,6 +21,8 @@ dependencies = [
     "pytest >= 7.0.0",
     "pytest-asyncio >= 0.21.0",
     "python-dotenv >= 1.2.1",
+    "pypdf >= 6.0.0",
+    "python-docx >= 1.2.0",
     "strands-agents >= 1.13.0",
     "strands-agents-tools >= 0.2.16",
     "uvicorn >= 0.30.0"

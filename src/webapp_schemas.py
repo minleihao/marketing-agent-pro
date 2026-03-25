@@ -66,9 +66,15 @@ class BrandKBInput(BaseModel):
     notes: str | None = Field(default=None, max_length=4000)
 
 
+class KnowledgeBaseBindingInput(BaseModel):
+    kb_key: str = Field(min_length=1, max_length=80)
+    kb_version: int = Field(ge=1)
+
+
 class ConversationKBInput(BaseModel):
     kb_key: str | None = Field(default=None, max_length=80)
     kb_version: int | None = Field(default=None, ge=1)
+    kb_bindings: list[KnowledgeBaseBindingInput] | None = None
 
 
 class ConversationModeInput(BaseModel):
@@ -117,6 +123,18 @@ class BrandKBUpdateInput(BaseModel):
     claims_policy: Any = Field(default_factory=dict)
     examples: Any | None = None
     notes: str | None = Field(default=None, max_length=4000)
+
+
+class BrandKBCopyInput(BaseModel):
+    target_kb_key: str = Field(min_length=1, max_length=80)
+    kb_name: str | None = Field(default=None, max_length=120)
+    visibility: str | None = "private"
+    share_group_id: int | None = None
+
+
+class KBProposalReviewInput(BaseModel):
+    action: str = Field(min_length=1, max_length=20)
+    review_note: str | None = Field(default=None, max_length=2000)
 
 
 class AdminStatusInput(BaseModel):

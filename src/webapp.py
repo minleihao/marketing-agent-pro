@@ -9,6 +9,7 @@ import uuid
 from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta
+from io import BytesIO
 from pathlib import Path
 from queue import Empty, Queue
 from typing import Any, Iterator
@@ -36,6 +37,7 @@ from webapp_schemas import (
     AdminCreateUserInput,
     AdminResetPasswordInput,
     AdminStatusInput,
+    BrandKBCopyInput,
     BrandKBInput,
     BrandKBUpdateInput,
     ConversationCreateInput,
@@ -48,6 +50,8 @@ from webapp_schemas import (
     GroupCreateInput,
     GroupInviteInput,
     GroupTransferAdminInput,
+    KBProposalReviewInput,
+    KnowledgeBaseBindingInput,
     LoginInput,
     MessageInput,
     RegisterInput,
@@ -104,6 +108,8 @@ DEFAULT_CONVERSATION_TITLES = {"新对话", "新营销任务", "New Chat", "New 
 VISIBILITY_LEVELS = {"private", "task", "company"}
 GROUP_TYPES = {"task", "company"}
 SUPPORTED_TEXT_EXTENSIONS = {".txt", ".md", ".csv", ".json", ".log", ".py", ".html", ".xml", ".yaml", ".yml"}
+SUPPORTED_BINARY_TEXT_EXTENSIONS = {".pdf", ".docx"}
+SUPPORTED_DOCUMENT_EXTENSIONS = SUPPORTED_TEXT_EXTENSIONS | SUPPORTED_BINARY_TEXT_EXTENSIONS
 
 DEFAULT_ADMIN_USER = os.getenv("NOVARED_ADMIN_USER", "admin")
 DEFAULT_ADMIN_PASSWORD = os.getenv("NOVARED_ADMIN_PASSWORD", "admin123456")
@@ -128,6 +134,25 @@ def init_db() -> None:
         default_admin_password=DEFAULT_ADMIN_PASSWORD,
         enforce_default_admin_password_change=ENFORCE_DEFAULT_ADMIN_PASSWORD_CHANGE,
     )
+    _normalize_legacy_conversation_titles()
+
+
+def _normalize_legacy_conversation_titles() -> None:
+    with db_conn() as conn:
+        conn.execute(
+            """
+            UPDATE conversations
+            SET title = 'New Chat'
+            WHERE title = '新对话'
+            """
+        )
+        conn.execute(
+            """
+            UPDATE conversations
+            SET title = 'New Marketing Task'
+            WHERE title = '新营销任务'
+            """
+        )
 
 
 @asynccontextmanager
@@ -413,15 +438,76 @@ def allowed_models() -> list[str]:
 
 def _extract_text_from_upload(filename: str, raw: bytes) -> str:
     suffix = Path(filename).suffix.lower()
-    if suffix not in SUPPORTED_TEXT_EXTENSIONS:
+    if suffix not in SUPPORTED_DOCUMENT_EXTENSIONS:
         raise HTTPException(
             status_code=400,
-            detail=f"Unsupported file type: {suffix or 'unknown'}. Supported: {', '.join(sorted(SUPPORTED_TEXT_EXTENSIONS))}",
+            detail=f"Unsupported file type: {suffix or 'unknown'}. Supported: {', '.join(sorted(SUPPORTED_DOCUMENT_EXTENSIONS))}",
         )
+    if suffix == ".pdf":
+        return _extract_text_from_pdf(raw)
+    if suffix == ".docx":
+        return _extract_text_from_docx(raw)
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
         text = raw.decode("utf-8", errors="replace")
+    return text[:MAX_DOC_PREVIEW_CHARS]
+
+
+def _extract_text_from_pdf(raw: bytes) -> str:
+    try:
+        from pypdf import PdfReader
+    except Exception as exc:  # pragma: no cover - dependency issue
+        raise HTTPException(status_code=500, detail="PDF upload is not available on this server") from exc
+
+    try:
+        reader = PdfReader(BytesIO(raw))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to read PDF: {exc}") from exc
+
+    parts: list[str] = []
+    for page in reader.pages:
+        try:
+            page_text = page.extract_text() or ""
+        except Exception:
+            page_text = ""
+        page_text = page_text.strip()
+        if page_text:
+            parts.append(page_text)
+    text = "\n\n".join(parts).strip()
+    if not text:
+        raise HTTPException(
+            status_code=400,
+            detail="PDF contains no extractable text. Scanned PDFs are not supported yet.",
+        )
+    return text[:MAX_DOC_PREVIEW_CHARS]
+
+
+def _extract_text_from_docx(raw: bytes) -> str:
+    try:
+        from docx import Document
+    except Exception as exc:  # pragma: no cover - dependency issue
+        raise HTTPException(status_code=500, detail="DOCX upload is not available on this server") from exc
+
+    try:
+        document = Document(BytesIO(raw))
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=f"Failed to read DOCX: {exc}") from exc
+
+    parts: list[str] = []
+    for paragraph in document.paragraphs:
+        text = str(paragraph.text or "").strip()
+        if text:
+            parts.append(text)
+    for table in document.tables:
+        for row in table.rows:
+            cells = [str(cell.text or "").strip() for cell in row.cells]
+            line = " | ".join([cell for cell in cells if cell])
+            if line:
+                parts.append(line)
+    text = "\n".join(parts).strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="DOCX contains no extractable text")
     return text[:MAX_DOC_PREVIEW_CHARS]
 
 
@@ -596,7 +682,14 @@ def _build_document_context(conversation_id: int, *, query_text: str = "", top_k
     selected = [chunk for _, chunk in scored[:top_k]]
     if not selected:
         selected = [chunk for chunk in chunks[: min(top_k, len(chunks))]]
-    parts = ["Retrieved document context (top relevant chunks):"]
+    parts = [
+        "Attached document context:",
+        "- One or more files have already been uploaded in this conversation.",
+        "- The excerpts below are the actual extracted contents available to you.",
+        "- Do not say that no file or attachment was received when this context is present.",
+        "",
+        "Top relevant excerpts:",
+    ]
     for chunk in selected:
         parts.append(f"\n[Document: {chunk['filename']} | chunk {chunk['chunk_index']}]\n{chunk['chunk_text']}")
     return "\n".join(parts)
@@ -837,6 +930,156 @@ def _kb_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
     return data
 
 
+def _kb_binding_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "kb_key": row["kb_key"],
+        "kb_name": row["kb_name"] if "kb_name" in row.keys() else row["kb_key"],
+        "kb_version": row["kb_version"] if "kb_version" in row.keys() else row["version"],
+        "version": row["kb_version"] if "kb_version" in row.keys() else row["version"],
+        "sort_order": row["sort_order"] if "sort_order" in row.keys() else 0,
+        "owner_id": row["owner_id"] if "owner_id" in row.keys() else None,
+        "owner_username": row["owner_username"] if "owner_username" in row.keys() else None,
+        "visibility": row["visibility"] if "visibility" in row.keys() else "private",
+        "share_group_id": row["share_group_id"] if "share_group_id" in row.keys() else None,
+        "share_group_name": row["share_group_name"] if "share_group_name" in row.keys() else None,
+    }
+
+
+def _proposal_row_to_dict(row: sqlite3.Row) -> dict[str, Any]:
+    return {
+        "id": row["id"],
+        "kb_key": row["kb_key"],
+        "base_version": row["base_version"],
+        "owner_id": row["owner_id"],
+        "owner_username": row["owner_username"] if "owner_username" in row.keys() else None,
+        "proposer_id": row["proposer_id"],
+        "proposer_username": row["proposer_username"] if "proposer_username" in row.keys() else None,
+        "visibility": row["visibility"],
+        "share_group_id": row["share_group_id"],
+        "share_group_name": row["share_group_name"] if "share_group_name" in row.keys() else None,
+        "proposed_kb_name": row["proposed_kb_name"],
+        "proposed_brand_voice": row["proposed_brand_voice"],
+        "proposed_positioning": _json_loads(row["proposed_positioning_json"], {}),
+        "proposed_glossary": _json_loads(row["proposed_glossary_json"], []),
+        "proposed_forbidden_words": _json_loads(row["proposed_forbidden_words_json"], []),
+        "proposed_required_terms": _json_loads(row["proposed_required_terms_json"], []),
+        "proposed_claims_policy": _json_loads(row["proposed_claims_policy_json"], {}),
+        "proposed_examples": _json_loads(row["proposed_examples_json"], None),
+        "proposed_notes": row["proposed_notes"],
+        "status": row["status"],
+        "review_note": row["review_note"],
+        "reviewer_id": row["reviewer_id"],
+        "reviewer_username": row["reviewer_username"] if "reviewer_username" in row.keys() else None,
+        "approved_version": row["approved_version"],
+        "created_at": row["created_at"],
+        "reviewed_at": row["reviewed_at"],
+    }
+
+
+def _normalize_kb_bindings_input(body: ConversationKBInput) -> list[dict[str, int | str]]:
+    if body.kb_bindings is not None:
+        raw_bindings = body.kb_bindings
+    else:
+        has_key = body.kb_key is not None and body.kb_key.strip() != ""
+        has_version = body.kb_version is not None
+        if not has_key and not has_version:
+            return []
+        if not has_key or not has_version:
+            raise HTTPException(status_code=400, detail="Both Knowledge Base key and version are required")
+        raw_bindings = [KnowledgeBaseBindingInput(kb_key=body.kb_key or "", kb_version=body.kb_version or 0)]
+
+    normalized: list[dict[str, int | str]] = []
+    seen: set[tuple[str, int]] = set()
+    for binding in raw_bindings:
+        kb_key = _normalize_kb_key(binding.kb_key)
+        kb_version = int(binding.kb_version)
+        marker = (kb_key, kb_version)
+        if marker in seen:
+            continue
+        seen.add(marker)
+        normalized.append({"kb_key": kb_key, "kb_version": kb_version})
+    return normalized
+
+
+def _load_conversation_kb_bindings_map(conversation_ids: list[int]) -> dict[int, list[dict[str, Any]]]:
+    result: dict[int, list[dict[str, Any]]] = {conversation_id: [] for conversation_id in conversation_ids}
+    if not conversation_ids:
+        return result
+    placeholders = ", ".join("?" for _ in conversation_ids)
+    query = f"""
+        SELECT ckb.conversation_id, ckb.kb_key, ckb.kb_version, ckb.sort_order,
+               b.kb_name, b.owner_id, b.visibility, b.share_group_id,
+               u.username AS owner_username, g.name AS share_group_name
+        FROM conversation_kb_bindings ckb
+        JOIN brand_kb_versions b
+          ON b.kb_key = ckb.kb_key AND b.version = ckb.kb_version
+        LEFT JOIN users u ON u.id = b.owner_id
+        LEFT JOIN groups g ON g.id = b.share_group_id
+        WHERE ckb.conversation_id IN ({placeholders})
+        ORDER BY ckb.conversation_id ASC, ckb.sort_order ASC, LOWER(b.kb_name) ASC
+    """
+    with db_conn() as conn:
+        rows = conn.execute(query, tuple(conversation_ids)).fetchall()
+    for row in rows:
+        result.setdefault(int(row["conversation_id"]), []).append(_kb_binding_row_to_dict(row))
+    return result
+
+
+def _load_conversation_kb_bindings(conversation_id: int) -> list[dict[str, Any]]:
+    return _load_conversation_kb_bindings_map([conversation_id]).get(conversation_id, [])
+
+
+def _sync_conversation_kb_bindings(
+    conn: Any,
+    *,
+    conversation_id: int,
+    kb_bindings: list[dict[str, int | str]],
+    updated_at: str,
+) -> tuple[str | None, int | None]:
+    conn.execute("DELETE FROM conversation_kb_bindings WHERE conversation_id = ?", (conversation_id,))
+    for index, binding in enumerate(kb_bindings):
+        conn.execute(
+            """
+            INSERT INTO conversation_kb_bindings (
+                conversation_id, kb_key, kb_version, sort_order, created_at
+            )
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (conversation_id, binding["kb_key"], binding["kb_version"], index, updated_at),
+        )
+    primary_key = str(kb_bindings[0]["kb_key"]) if kb_bindings else None
+    primary_version = int(kb_bindings[0]["kb_version"]) if kb_bindings else None
+    conn.execute(
+        "UPDATE conversations SET kb_key = ?, kb_version = ?, updated_at = ? WHERE id = ?",
+        (primary_key, primary_version, updated_at, conversation_id),
+    )
+    return primary_key, primary_version
+
+
+def _get_accessible_kb_row(user_id: int, kb_key: str, kb_version: int) -> sqlite3.Row | None:
+    with db_conn() as conn:
+        return conn.execute(
+            """
+            SELECT b.kb_key, b.kb_name, b.version, b.owner_id, u.username AS owner_username,
+                   b.visibility, b.share_group_id, g.name AS share_group_name,
+                   b.brand_voice, b.positioning_json, b.glossary_json,
+                   b.forbidden_words_json, b.required_terms_json,
+                   b.claims_policy_json, b.examples_json, b.notes, b.created_at
+            FROM brand_kb_versions b
+            LEFT JOIN users u ON u.id = b.owner_id
+            LEFT JOIN groups g ON g.id = b.share_group_id
+            LEFT JOIN group_memberships gm
+              ON gm.group_id = b.share_group_id AND gm.user_id = ? AND gm.status = 'approved'
+            WHERE b.kb_key = ? AND b.version = ?
+              AND (
+                    b.owner_id = ?
+                    OR (b.visibility IN ('task', 'company') AND gm.user_id IS NOT NULL)
+              )
+            """,
+            (user_id, kb_key, kb_version, user_id),
+        ).fetchone()
+
+
 def _build_brand_kb_context(kb_key: str | None, kb_version: int | None) -> str:
     if not kb_key or kb_version is None:
         return ""
@@ -884,6 +1127,24 @@ def _build_brand_kb_context(kb_key: str | None, kb_version: int | None) -> str:
     return "\n".join(parts)
 
 
+def _build_brand_kb_contexts(kb_bindings: list[dict[str, Any]]) -> str:
+    if not kb_bindings:
+        return ""
+    sections: list[str] = []
+    for binding in kb_bindings:
+        section = _build_brand_kb_context(str(binding.get("kb_key") or ""), int(binding.get("kb_version") or 0))
+        if section:
+            sections.append(section)
+    if not sections:
+        return ""
+    if len(sections) == 1:
+        return sections[0]
+    return (
+        "Shared brand knowledge contexts (apply the most specific guidance first, and resolve conflicts conservatively):\n\n"
+        + "\n\n".join(sections)
+    )
+
+
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request) -> Any:
     return _html_response(AUTH_HTML)
@@ -895,7 +1156,7 @@ def register(body: RegisterInput) -> Any:
     salt, pwd_hash = hash_password(body.password)
     requested_group_ids = sorted({gid for gid in body.join_group_ids if isinstance(gid, int) and gid > 0})
     if len(requested_group_ids) > 20:
-        raise HTTPException(status_code=400, detail="最多可申请加入 20 个组")
+        raise HTTPException(status_code=400, detail="You can request access to at most 20 groups")
     try:
         with db_conn() as conn:
             if requested_group_ids:
@@ -907,7 +1168,7 @@ def register(body: RegisterInput) -> Any:
                 existing_ids = {row["id"] for row in existing_rows}
                 missing_ids = [gid for gid in requested_group_ids if gid not in existing_ids]
                 if missing_ids:
-                    raise HTTPException(status_code=400, detail=f"组不存在: {missing_ids}")
+                    raise HTTPException(status_code=400, detail=f"Groups not found: {missing_ids}")
             conn.execute(
                 """
                 INSERT INTO users (username, password_salt, password_hash, is_admin, is_active, created_at)
@@ -948,7 +1209,7 @@ def register(body: RegisterInput) -> Any:
                     [(gid, user_id, user_id, created_at) for gid in requested_group_ids],
                 )
     except DB_INTEGRITY_ERRORS:
-        raise HTTPException(status_code=400, detail="用户名已存在")
+        raise HTTPException(status_code=400, detail="Username already exists")
 
     token, exp, csrf_token = create_session(user_id)
     response = JSONResponse({"ok": True, "group_requests_created": len(requested_group_ids)})
@@ -974,10 +1235,10 @@ def login(body: LoginInput, request: Request) -> Any:
         user = conn.execute("SELECT * FROM users WHERE username = ?", (username,)).fetchone()
     if not user or not verify_password(body.password, user["password_salt"], user["password_hash"]):
         _record_login_attempt(username, ip_address, False)
-        raise HTTPException(status_code=401, detail="用户名或密码错误")
+        raise HTTPException(status_code=401, detail="Invalid username or password")
     if user["is_active"] == 0:
         _record_login_attempt(username, ip_address, False)
-        raise HTTPException(status_code=403, detail="账号已被禁用")
+        raise HTTPException(status_code=403, detail="This account is disabled")
     _record_login_attempt(username, ip_address, True)
 
     token, exp, csrf_token = create_session(user["id"])
@@ -1863,16 +2124,298 @@ def delete_brand_kb(kb_key: str, version: int, request: Request) -> Any:
         if exists["owner_id"] != user["id"]:
             raise HTTPException(status_code=403, detail="Only owner can delete this Knowledge Base version")
         in_use = conn.execute(
-            "SELECT id FROM conversations WHERE kb_key = ? AND kb_version = ? LIMIT 1",
+            "SELECT id FROM conversation_kb_bindings WHERE kb_key = ? AND kb_version = ? LIMIT 1",
             (key, version),
         ).fetchone()
         if in_use:
             raise HTTPException(status_code=400, detail="Knowledge Base version is currently used by a conversation")
+        pending_proposals = conn.execute(
+            """
+            SELECT id
+            FROM kb_update_proposals
+            WHERE kb_key = ? AND base_version = ? AND status = 'pending'
+            LIMIT 1
+            """,
+            (key, version),
+        ).fetchone()
+        if pending_proposals:
+            raise HTTPException(
+                status_code=400,
+                detail="Knowledge Base version has pending update proposals and cannot be deleted",
+            )
         conn.execute(
             "DELETE FROM brand_kb_versions WHERE kb_key = ? AND version = ?",
             (key, version),
         )
     return {"ok": True}
+
+
+@app.post("/api/kb/{kb_key}/{version}/copy")
+def copy_brand_kb(kb_key: str, version: int, body: BrandKBCopyInput, request: Request) -> Any:
+    user = must_login(request)
+    key = _normalize_kb_key(kb_key)
+    source = _get_accessible_kb_row(user["id"], key, version)
+    if not source:
+        raise HTTPException(status_code=404, detail="Knowledge Base version not found")
+
+    target_kb_key = _normalize_kb_key(body.target_kb_key)
+    kb_name = (body.kb_name or f"{source['kb_name']} Copy").strip() or f"{source['kb_name']} Copy"
+    visibility, share_group_id = _validate_share_group_for_user(user["id"], body.visibility, body.share_group_id)
+    now = now_utc().isoformat()
+    with db_conn() as conn:
+        existing_key = conn.execute(
+            "SELECT 1 FROM brand_kb_versions WHERE kb_key = ? LIMIT 1",
+            (target_kb_key,),
+        ).fetchone()
+        if existing_key:
+            raise HTTPException(status_code=400, detail="Target Knowledge Base key already exists")
+        conn.execute(
+            """
+            INSERT INTO brand_kb_versions (
+                kb_key, kb_name, version, owner_id, visibility, share_group_id, brand_voice,
+                positioning_json, glossary_json, forbidden_words_json, required_terms_json,
+                claims_policy_json, examples_json, notes, created_at
+            )
+            VALUES (?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                target_kb_key,
+                kb_name[:120],
+                user["id"],
+                visibility,
+                share_group_id,
+                source["brand_voice"],
+                source["positioning_json"],
+                source["glossary_json"],
+                source["forbidden_words_json"],
+                source["required_terms_json"],
+                source["claims_policy_json"],
+                source["examples_json"],
+                source["notes"],
+                now,
+            ),
+        )
+        row = conn.execute(
+            """
+            SELECT b.kb_key, b.kb_name, b.version, b.owner_id, u.username AS owner_username,
+                   b.visibility, b.share_group_id, g.name AS share_group_name,
+                   b.brand_voice, b.positioning_json, b.glossary_json,
+                   b.forbidden_words_json, b.required_terms_json, b.claims_policy_json, b.examples_json, b.notes, b.created_at
+            FROM brand_kb_versions b
+            LEFT JOIN users u ON u.id = b.owner_id
+            LEFT JOIN groups g ON g.id = b.share_group_id
+            WHERE b.kb_key = ? AND b.version = 1
+            """,
+            (target_kb_key,),
+        ).fetchone()
+    return _kb_row_to_dict(row)
+
+
+@app.post("/api/kb/{kb_key}/{version}/proposals")
+def create_kb_update_proposal(kb_key: str, version: int, body: BrandKBUpdateInput, request: Request) -> Any:
+    user = must_login(request)
+    key = _normalize_kb_key(kb_key)
+    source = _get_accessible_kb_row(user["id"], key, version)
+    if not source:
+        raise HTTPException(status_code=404, detail="Knowledge Base version not found")
+    if source["owner_id"] == user["id"]:
+        raise HTTPException(status_code=400, detail="Owners should update this Knowledge Base directly")
+    if source["visibility"] not in {"task", "company"} or not source["share_group_id"]:
+        raise HTTPException(status_code=400, detail="Only shared Knowledge Base versions can receive update proposals")
+    if not _is_group_member(user["id"], int(source["share_group_id"]), approved_only=True):
+        raise HTTPException(status_code=403, detail="You are not allowed to propose changes to this Knowledge Base")
+
+    kb_name = (body.kb_name or source["kb_name"]).strip() or source["kb_name"]
+    brand_voice = body.brand_voice.strip() if body.brand_voice else source["brand_voice"]
+    notes = body.notes.strip() if body.notes else source["notes"]
+    normalized = _normalize_kb_structured_fields_with_llm(
+        positioning=body.positioning,
+        glossary=body.glossary,
+        forbidden_words=body.forbidden_words,
+        required_terms=body.required_terms,
+        claims_policy=body.claims_policy,
+        examples=body.examples,
+    )
+    now = now_utc().isoformat()
+    with db_conn() as conn:
+        proposal_id = _insert_and_get_id(
+            conn,
+            """
+            INSERT INTO kb_update_proposals (
+                kb_key, base_version, owner_id, proposer_id, visibility, share_group_id,
+                proposed_kb_name, proposed_brand_voice, proposed_positioning_json, proposed_glossary_json,
+                proposed_forbidden_words_json, proposed_required_terms_json, proposed_claims_policy_json,
+                proposed_examples_json, proposed_notes, status, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+            """,
+            (
+                key,
+                version,
+                source["owner_id"],
+                user["id"],
+                source["visibility"],
+                source["share_group_id"],
+                kb_name[:120],
+                brand_voice,
+                _json_dumps(normalized["positioning"]),
+                _json_dumps(normalized["glossary"]),
+                _json_dumps(normalized["forbidden_words"]),
+                _json_dumps(normalized["required_terms"]),
+                _json_dumps(normalized["claims_policy"]),
+                _json_dumps(normalized["examples"]) if normalized["examples"] is not None else None,
+                notes,
+                now,
+            ),
+        )
+        row = conn.execute(
+            """
+            SELECT p.*, owner_u.username AS owner_username, proposer_u.username AS proposer_username,
+                   reviewer_u.username AS reviewer_username, g.name AS share_group_name
+            FROM kb_update_proposals p
+            LEFT JOIN users owner_u ON owner_u.id = p.owner_id
+            LEFT JOIN users proposer_u ON proposer_u.id = p.proposer_id
+            LEFT JOIN users reviewer_u ON reviewer_u.id = p.reviewer_id
+            LEFT JOIN groups g ON g.id = p.share_group_id
+            WHERE p.id = ?
+            """,
+            (proposal_id,),
+        ).fetchone()
+    return _proposal_row_to_dict(row)
+
+
+@app.get("/api/kb/proposals/inbox")
+def list_kb_proposals_inbox(request: Request) -> Any:
+    user = must_login(request)
+    with db_conn() as conn:
+        if user["is_admin"] != 0:
+            rows = conn.execute(
+                """
+                SELECT p.*, owner_u.username AS owner_username, proposer_u.username AS proposer_username,
+                       reviewer_u.username AS reviewer_username, g.name AS share_group_name
+                FROM kb_update_proposals p
+                LEFT JOIN users owner_u ON owner_u.id = p.owner_id
+                LEFT JOIN users proposer_u ON proposer_u.id = p.proposer_id
+                LEFT JOIN users reviewer_u ON reviewer_u.id = p.reviewer_id
+                LEFT JOIN groups g ON g.id = p.share_group_id
+                ORDER BY CASE WHEN p.status = 'pending' THEN 0 ELSE 1 END, p.created_at DESC
+                """
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                """
+                SELECT p.*, owner_u.username AS owner_username, proposer_u.username AS proposer_username,
+                       reviewer_u.username AS reviewer_username, g.name AS share_group_name
+                FROM kb_update_proposals p
+                LEFT JOIN users owner_u ON owner_u.id = p.owner_id
+                LEFT JOIN users proposer_u ON proposer_u.id = p.proposer_id
+                LEFT JOIN users reviewer_u ON reviewer_u.id = p.reviewer_id
+                LEFT JOIN groups g ON g.id = p.share_group_id
+                WHERE p.owner_id = ?
+                ORDER BY CASE WHEN p.status = 'pending' THEN 0 ELSE 1 END, p.created_at DESC
+                """,
+                (user["id"],),
+            ).fetchall()
+    return [_proposal_row_to_dict(row) for row in rows]
+
+
+@app.get("/api/kb/proposals/submitted")
+def list_kb_proposals_submitted(request: Request) -> Any:
+    user = must_login(request)
+    with db_conn() as conn:
+        rows = conn.execute(
+            """
+            SELECT p.*, owner_u.username AS owner_username, proposer_u.username AS proposer_username,
+                   reviewer_u.username AS reviewer_username, g.name AS share_group_name
+            FROM kb_update_proposals p
+            LEFT JOIN users owner_u ON owner_u.id = p.owner_id
+            LEFT JOIN users proposer_u ON proposer_u.id = p.proposer_id
+            LEFT JOIN users reviewer_u ON reviewer_u.id = p.reviewer_id
+            LEFT JOIN groups g ON g.id = p.share_group_id
+            WHERE p.proposer_id = ?
+            ORDER BY p.created_at DESC
+            """,
+            (user["id"],),
+        ).fetchall()
+    return [_proposal_row_to_dict(row) for row in rows]
+
+
+@app.post("/api/kb/proposals/{proposal_id}/review")
+def review_kb_update_proposal(proposal_id: int, body: KBProposalReviewInput, request: Request) -> Any:
+    user = must_login(request)
+    action = (body.action or "").strip().lower()
+    if action not in {"approve", "reject"}:
+        raise HTTPException(status_code=400, detail="action must be approve or reject")
+
+    review_note = body.review_note.strip() if body.review_note else None
+    reviewed_at = now_utc().isoformat()
+    with db_conn() as conn:
+        proposal = conn.execute(
+            "SELECT * FROM kb_update_proposals WHERE id = ?",
+            (proposal_id,),
+        ).fetchone()
+        if not proposal:
+            raise HTTPException(status_code=404, detail="Update proposal not found")
+        if proposal["status"] != "pending":
+            raise HTTPException(status_code=400, detail="Update proposal has already been reviewed")
+        if proposal["owner_id"] != user["id"] and user["is_admin"] == 0:
+            raise HTTPException(status_code=403, detail="Only the Knowledge Base owner can review this proposal")
+
+        approved_version = None
+        if action == "approve":
+            approved_version = conn.execute(
+                "SELECT COALESCE(MAX(version), 0) + 1 AS next_version FROM brand_kb_versions WHERE kb_key = ?",
+                (proposal["kb_key"],),
+            ).fetchone()["next_version"]
+            conn.execute(
+                """
+                INSERT INTO brand_kb_versions (
+                    kb_key, kb_name, version, owner_id, visibility, share_group_id, brand_voice,
+                    positioning_json, glossary_json, forbidden_words_json, required_terms_json,
+                    claims_policy_json, examples_json, notes, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    proposal["kb_key"],
+                    proposal["proposed_kb_name"],
+                    approved_version,
+                    proposal["owner_id"],
+                    proposal["visibility"],
+                    proposal["share_group_id"],
+                    proposal["proposed_brand_voice"],
+                    proposal["proposed_positioning_json"],
+                    proposal["proposed_glossary_json"],
+                    proposal["proposed_forbidden_words_json"],
+                    proposal["proposed_required_terms_json"],
+                    proposal["proposed_claims_policy_json"],
+                    proposal["proposed_examples_json"],
+                    proposal["proposed_notes"],
+                    reviewed_at,
+                ),
+            )
+        conn.execute(
+            """
+            UPDATE kb_update_proposals
+            SET status = ?, review_note = ?, reviewer_id = ?, approved_version = ?, reviewed_at = ?
+            WHERE id = ?
+            """,
+            ("approved" if action == "approve" else "rejected", review_note, user["id"], approved_version, reviewed_at, proposal_id),
+        )
+        row = conn.execute(
+            """
+            SELECT p.*, owner_u.username AS owner_username, proposer_u.username AS proposer_username,
+                   reviewer_u.username AS reviewer_username, g.name AS share_group_name
+            FROM kb_update_proposals p
+            LEFT JOIN users owner_u ON owner_u.id = p.owner_id
+            LEFT JOIN users proposer_u ON proposer_u.id = p.proposer_id
+            LEFT JOIN users reviewer_u ON reviewer_u.id = p.reviewer_id
+            LEFT JOIN groups g ON g.id = p.share_group_id
+            WHERE p.id = ?
+            """,
+            (proposal_id,),
+        ).fetchone()
+    return _proposal_row_to_dict(row)
 
 
 @app.get("/api/conversations")
@@ -1895,7 +2438,18 @@ def list_conversations(request: Request) -> Any:
             """,
             (user["id"], user["id"]),
         ).fetchall()
-    return [dict(r) for r in rows]
+    items = [dict(r) for r in rows]
+    binding_map = _load_conversation_kb_bindings_map([int(item["id"]) for item in items])
+    for item in items:
+        bindings = binding_map.get(int(item["id"]), [])
+        item["kb_bindings"] = bindings
+        if bindings:
+            item["kb_key"] = bindings[0]["kb_key"]
+            item["kb_version"] = bindings[0]["kb_version"]
+        else:
+            item["kb_key"] = None
+            item["kb_version"] = None
+    return items
 
 
 @app.post("/api/conversations")
@@ -1904,12 +2458,10 @@ def create_conversation(body: ConversationCreateInput, request: Request) -> Any:
     task_mode = _normalize_task_mode(body.task_mode)
     thinking_depth = _normalize_thinking_depth(body.thinking_depth)
     visibility, share_group_id = _validate_share_group_for_user(user["id"], body.visibility, body.share_group_id)
-    lang = (body.ui_language or "").strip().lower()
-    is_english = lang.startswith("en")
     if task_mode == "marketing":
-        default_title = "New Marketing Task" if is_english else "新营销任务"
+        default_title = "New Marketing Task"
     else:
-        default_title = "New Chat" if is_english else "新对话"
+        default_title = "New Chat"
     title = (body.title or default_title).strip() or default_title
     now = now_utc().isoformat()
     model_id = DEFAULT_MODEL_ID
@@ -1937,6 +2489,7 @@ def create_conversation(body: ConversationCreateInput, request: Request) -> Any:
         "share_group_name": None,
         "kb_key": None,
         "kb_version": None,
+        "kb_bindings": [],
         "created_at": now,
         "updated_at": now,
     }
@@ -2064,54 +2617,40 @@ def update_conversation_visibility(conversation_id: int, body: ConversationVisib
 def update_conversation_kb(conversation_id: int, body: ConversationKBInput, request: Request) -> Any:
     user = must_login(request)
     conversation_owner_or_404(user["id"], conversation_id)
-
-    kb_key: str | None = None
-    kb_version: int | None = None
-    kb_name: str | None = None
-
-    has_key = body.kb_key is not None and body.kb_key.strip() != ""
-    has_version = body.kb_version is not None
-    if has_key or has_version:
-        if not has_key or not has_version:
-            raise HTTPException(status_code=400, detail="Both Knowledge Base key and version are required")
-        kb_key = _normalize_kb_key(body.kb_key or "")
-        kb_version = body.kb_version
-        with db_conn() as conn:
-            exists = conn.execute(
-                "SELECT 1 FROM brand_kb_versions WHERE kb_key = ? AND version = ?",
-                (kb_key, kb_version),
-            ).fetchone()
-            if not exists:
-                raise HTTPException(status_code=404, detail="Knowledge Base version not found")
-            kb_row = conn.execute(
-                """
-                SELECT b.kb_name
-                FROM brand_kb_versions b
-                LEFT JOIN group_memberships gm
-                  ON gm.group_id = b.share_group_id AND gm.user_id = ? AND gm.status = 'approved'
-                WHERE b.kb_key = ? AND b.version = ?
-                  AND (
-                        b.owner_id = ?
-                        OR (b.visibility IN ('task', 'company') AND gm.user_id IS NOT NULL)
-                  )
-                """,
-                (user["id"], kb_key, kb_version, user["id"]),
-            ).fetchone()
+    bindings = _normalize_kb_bindings_input(body)
+    resolved_bindings: list[dict[str, Any]] = []
+    for binding in bindings:
+        kb_row = _get_accessible_kb_row(user["id"], str(binding["kb_key"]), int(binding["kb_version"]))
         if not kb_row:
-            raise HTTPException(status_code=403, detail="No access to this Knowledge Base version")
-        kb_name = kb_row["kb_name"]
-
+            if len(bindings) == 1:
+                raise HTTPException(status_code=403, detail="No access to this Knowledge Base version")
+            raise HTTPException(status_code=403, detail="No access to one or more selected Knowledge Base versions")
+        resolved_bindings.append(
+            {
+                "kb_key": str(binding["kb_key"]),
+                "kb_name": kb_row["kb_name"],
+                "kb_version": int(binding["kb_version"]),
+                "owner_id": kb_row["owner_id"],
+                "owner_username": kb_row["owner_username"],
+                "visibility": kb_row["visibility"],
+                "share_group_id": kb_row["share_group_id"],
+                "share_group_name": kb_row["share_group_name"],
+            }
+        )
     now = now_utc().isoformat()
     with db_conn() as conn:
-        conn.execute(
-            "UPDATE conversations SET kb_key = ?, kb_version = ?, updated_at = ? WHERE id = ?",
-            (kb_key, kb_version, now, conversation_id),
+        primary_key, primary_version = _sync_conversation_kb_bindings(
+            conn,
+            conversation_id=conversation_id,
+            kb_bindings=bindings,
+            updated_at=now,
         )
     return {
         "ok": True,
-        "kb_key": kb_key,
-        "kb_name": kb_name,
-        "kb_version": kb_version,
+        "kb_key": primary_key,
+        "kb_name": resolved_bindings[0]["kb_name"] if resolved_bindings else None,
+        "kb_version": primary_version,
+        "kb_bindings": resolved_bindings,
         "updated_at": now,
     }
 
@@ -2242,6 +2781,8 @@ async def upload_document(conversation_id: int, request: Request, file: UploadFi
         f.write(raw)
 
     now = now_utc().isoformat()
+    document_name = Path(file.filename).name
+    upload_history_content = _format_document_upload_for_history(document_name, file.content_type)
     with db_conn() as conn:
         doc_id = _insert_and_get_id(
             conn,
@@ -2251,12 +2792,16 @@ async def upload_document(conversation_id: int, request: Request, file: UploadFi
             """,
             (
                 conversation_id,
-                Path(file.filename).name,
+                document_name,
                 file.content_type,
                 str(file_path),
                 text_content,
                 now,
             ),
+        )
+        conn.execute(
+            "INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, 'user', ?, ?)",
+            (conversation_id, upload_history_content, now),
         )
         conn.execute(
             "UPDATE conversations SET updated_at = ? WHERE id = ?",
@@ -2265,7 +2810,7 @@ async def upload_document(conversation_id: int, request: Request, file: UploadFi
     _index_document_chunks(doc_id, conversation_id, text_content)
     return {
         "id": doc_id,
-        "filename": Path(file.filename).name,
+        "filename": document_name,
         "content_type": file.content_type,
         "created_at": now,
     }
@@ -2307,9 +2852,70 @@ def _selected_channels_from_body(body: MessageInput) -> list[str]:
     return selected
 
 
+def _condense_history_text(value: Any) -> str:
+    return re.sub(r"\s+", " ", str(value or "")).strip()
+
+
+def _format_output_sections_for_history(output_sections: Any) -> str:
+    label_map = {
+        "brief": "Brief",
+        "plan": "Plan",
+        "generator": "Marketing Content",
+        "evaluation": "Evaluator",
+    }
+    values: list[str] = []
+    if isinstance(output_sections, list):
+        for item in output_sections:
+            key = str(item or "").strip().lower()
+            if not key:
+                continue
+            values.append(label_map.get(key, key.replace("_", " ").title()))
+    return ", ".join(values)
+
+
+def _format_user_message_for_history(conversation: sqlite3.Row, body: MessageInput, content: str) -> str:
+    task_mode = str(conversation["task_mode"] or "chat").lower()
+    if task_mode != "marketing":
+        return content
+
+    sections = [
+        ("Prompt", _condense_history_text(content)),
+        ("Channels", ", ".join(_selected_channels_from_body(body))),
+        ("Product", _condense_history_text(body.product)),
+        ("Audience", _condense_history_text(body.audience)),
+        ("Objective", _condense_history_text(body.objective)),
+        ("Extra Requirements", _condense_history_text(body.extra_requirements)),
+        ("Output Sections", _format_output_sections_for_history(body.output_sections)),
+    ]
+    if body.brand_voice:
+        sections.insert(5, ("Brand Voice", _condense_history_text(body.brand_voice)))
+
+    lines = ["## Marketing Request", ""]
+    for label, value in sections:
+        if not value:
+            continue
+        lines.extend([f"**{label}**", value, ""])
+    return "\n".join(lines).strip()
+
+
+def _format_document_upload_for_history(filename: str, content_type: str | None) -> str:
+    lines = [
+        "## Uploaded File",
+        "",
+        "**File**",
+        _condense_history_text(filename),
+    ]
+    media_type = _condense_history_text(content_type)
+    if media_type:
+        lines.extend(["", "**Type**", media_type])
+    lines.extend(["", "This file is now attached to this conversation."])
+    return "\n".join(lines).strip()
+
+
 def _build_message_context(conversation_id: int, conversation: sqlite3.Row, body: MessageInput, content: str) -> dict[str, Any]:
     channels = _selected_channels_from_body(body)
     primary_channel = channels[0] if channels else (str(body.channel or "").strip() or None)
+    kb_bindings = _load_conversation_kb_bindings(conversation_id)
     context: dict[str, Any] = {
         "channel": primary_channel,
         "channels": channels,
@@ -2330,7 +2936,7 @@ def _build_message_context(conversation_id: int, conversation: sqlite3.Row, body
     memory_context = _build_conversation_memory_context(conversation_id)
     if memory_context:
         extra_parts.append(memory_context)
-    kb_context = _build_brand_kb_context(conversation["kb_key"], conversation["kb_version"])
+    kb_context = _build_brand_kb_contexts(kb_bindings)
     if kb_context:
         extra_parts.append(kb_context)
     doc_context = _build_document_context(conversation_id, query_text=content)
@@ -2364,16 +2970,10 @@ def _run_agent_with_model_fallback(
         if "error" not in fallback_output:
             model_fallback_used = True
             agent_output = fallback_output
-            if is_en:
-                assistant_text = (
-                    f"[System] Model `{original_model_id}` failed, automatically fell back to `{DEFAULT_MODEL_ID}`.\n\n"
-                    f"{fallback_output.get('result', '')}"
-                )
-            else:
-                assistant_text = (
-                    f"[系统提示] 模型 `{original_model_id}` 调用失败，已自动回退到 `{DEFAULT_MODEL_ID}`。\n\n"
-                    f"{fallback_output.get('result', '')}"
-                )
+            assistant_text = (
+                f"[System] Model `{original_model_id}` failed, automatically fell back to `{DEFAULT_MODEL_ID}`.\n\n"
+                f"{fallback_output.get('result', '')}"
+            )
         else:
             agent_output = fallback_output
 
@@ -2381,7 +2981,7 @@ def _run_agent_with_model_fallback(
         error_block = agent_output.get("error", {}) or {}
         message = error_block.get("message", "unknown")
         details = error_block.get("details")
-        assistant_text = f"[Error] {message}" if is_en else f"[错误] {message}"
+        assistant_text = f"[Error] {message}"
         if details:
             assistant_text += f"\n{details}"
     elif not model_fallback_used:
@@ -2485,15 +3085,15 @@ def send_message(conversation_id: int, body: MessageInput, request: Request) -> 
 
     content = body.content.strip()
     if not content:
-        detail = "Message cannot be empty" if _ui_is_english(body.ui_language) else "消息不能为空"
-        raise HTTPException(status_code=400, detail=detail)
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
 
     now = now_utc().isoformat()
+    history_content = _format_user_message_for_history(conversation, body, content)
     with db_conn() as conn:
         user_message_id = _insert_and_get_id(
             conn,
             "INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, 'user', ?, ?)",
-            (conversation_id, content, now),
+            (conversation_id, history_content, now),
         )
 
     context = _build_message_context(conversation_id, conversation, body, content)
@@ -2529,15 +3129,15 @@ def send_message_stream(conversation_id: int, body: MessageInput, request: Reque
 
     content = body.content.strip()
     if not content:
-        detail = "Message cannot be empty" if _ui_is_english(body.ui_language) else "消息不能为空"
-        raise HTTPException(status_code=400, detail=detail)
+        raise HTTPException(status_code=400, detail="Message cannot be empty")
 
     now = now_utc().isoformat()
+    history_content = _format_user_message_for_history(conversation, body, content)
     with db_conn() as conn:
         user_message_id = _insert_and_get_id(
             conn,
             "INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, 'user', ?, ?)",
-            (conversation_id, content, now),
+            (conversation_id, history_content, now),
         )
 
     context = _build_message_context(conversation_id, conversation, body, content)
@@ -2576,7 +3176,7 @@ def send_message_stream(conversation_id: int, body: MessageInput, request: Reque
                 if status == "ok":
                     runtime_result = payload
                 else:
-                    error_prefix = "[Error]" if _ui_is_english(body.ui_language) else "[错误]"
+                    error_prefix = "[Error]"
                     runtime_result = {
                         "assistant_text": f"{error_prefix} {type(payload).__name__}: {payload}",
                         "agent_output": {},
@@ -2663,7 +3263,7 @@ def admin_create_user(body: AdminCreateUserInput, request: Request) -> Any:
                 ),
             )
     except DB_INTEGRITY_ERRORS:
-        raise HTTPException(status_code=400, detail="用户名已存在")
+        raise HTTPException(status_code=400, detail="Username already exists")
 
     return {"id": user_id, "ok": True}
 
@@ -2672,12 +3272,12 @@ def admin_create_user(body: AdminCreateUserInput, request: Request) -> Any:
 def admin_set_status(user_id: int, body: AdminStatusInput, request: Request) -> Any:
     admin_user = must_admin(request)
     if user_id == admin_user["id"] and not body.is_active:
-        raise HTTPException(status_code=400, detail="不能禁用当前管理员")
+        raise HTTPException(status_code=400, detail="You cannot disable the current admin account")
 
     with db_conn() as conn:
         exists = conn.execute("SELECT id FROM users WHERE id = ?", (user_id,)).fetchone()
         if not exists:
-            raise HTTPException(status_code=404, detail="用户不存在")
+            raise HTTPException(status_code=404, detail="User not found")
         conn.execute("UPDATE users SET is_active = ? WHERE id = ?", (1 if body.is_active else 0, user_id))
         if not body.is_active:
             conn.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
@@ -2692,7 +3292,7 @@ def admin_reset_password(user_id: int, body: AdminResetPasswordInput, request: R
     with db_conn() as conn:
         exists = conn.execute("SELECT id FROM users WHERE id = ?", (user_id,)).fetchone()
         if not exists:
-            raise HTTPException(status_code=404, detail="用户不存在")
+            raise HTTPException(status_code=404, detail="User not found")
 
         conn.execute(
             "UPDATE users SET password_salt = ?, password_hash = ? WHERE id = ?",

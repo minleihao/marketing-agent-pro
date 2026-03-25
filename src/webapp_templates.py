@@ -47,30 +47,30 @@ AUTH_HTML = """
 <body>
   <div class="wrap">
     <div class="card">
-      <h2 data-i18n="login_title">登录</h2>
-      <p data-i18n="login_subtitle">进入你的营销 Agent 工作台。</p>
-      <input id="login-username" data-i18n-placeholder="username" placeholder="用户名" />
-      <input id="login-password" data-i18n-placeholder="password" placeholder="密码" type="password" />
-      <button onclick="login()" data-i18n="login_btn">登录</button>
+      <h2 data-i18n="login_title">Sign In</h2>
+      <p data-i18n="login_subtitle">Access your marketing agent workspace.</p>
+      <input id="login-username" data-i18n-placeholder="username" placeholder="Username" />
+      <input id="login-password" data-i18n-placeholder="password" placeholder="Password" type="password" />
+      <button onclick="login()" data-i18n="login_btn">Sign In</button>
       <div id="login-err" class="err"></div>
     </div>
     <div class="card">
-      <h2 data-i18n="register_title">注册</h2>
-      <p data-i18n="register_subtitle">创建个人账号后可保存自己的对话记录，并可申请加入组。</p>
-      <input id="reg-username" data-i18n-placeholder="reg_username" placeholder="用户名（3-32 位）" />
-      <input id="reg-password" data-i18n-placeholder="reg_password" placeholder="密码（至少 8 位）" type="password" />
+      <h2 data-i18n="register_title">Register</h2>
+      <p data-i18n="register_subtitle">Create your account, keep your own chat history, and request group access.</p>
+      <input id="reg-username" data-i18n-placeholder="reg_username" placeholder="Username (3-32 chars)" />
+      <input id="reg-password" data-i18n-placeholder="reg_password" placeholder="Password (at least 8 chars)" type="password" />
       <div class="group-block">
         <div class="group-head">
-          <div class="group-label" data-i18n="register_group_optional">可选：注册时申请加入组</div>
-          <button type="button" class="inline-btn" onclick="loadPublicGroups()" data-i18n="refresh_groups">刷新组列表</button>
+          <div class="group-label" data-i18n="register_group_optional">Optional: Request group access during registration</div>
+          <button type="button" class="inline-btn" onclick="loadPublicGroups()" data-i18n="refresh_groups">Refresh Groups</button>
         </div>
-        <div class="group-label" data-i18n="task_groups_label">任务小组（可多选）</div>
+        <div class="group-label" data-i18n="task_groups_label">Task Groups (multi-select)</div>
         <select id="reg-task-groups" multiple></select>
-        <div class="group-label" data-i18n="company_groups_label">公司组（可多选）</div>
+        <div class="group-label" data-i18n="company_groups_label">Company Groups (multi-select)</div>
         <select id="reg-company-groups" multiple></select>
-        <div class="group-help" data-i18n="register_group_hint">提交后会创建入组申请，需组管理员批准。</div>
+        <div class="group-help" data-i18n="register_group_hint">Registration will create join requests that require group admin approval.</div>
       </div>
-      <button onclick="registerUser()" data-i18n="register_btn">创建账号</button>
+      <button onclick="registerUser()" data-i18n="register_btn">Create Account</button>
       <div id="reg-err" class="err"></div>
     </div>
   </div>
@@ -128,6 +128,7 @@ const I18N = {
     register_failed: 'Registration failed'
   }
 };
+I18N.zh = I18N.en;
 
 let currentLang = 'en';
 let csrfToken = '';
@@ -875,6 +876,52 @@ APP_HTML = """
       grid-template-columns:1fr 1fr;
       gap:8px;
     }
+    .shared-kb-actions {
+      display:flex;
+      gap:8px;
+      margin-top:8px;
+      flex-wrap:wrap;
+    }
+    .shared-kb-actions .btn {
+      width:auto;
+      padding:6px 10px;
+      font-size:12px;
+    }
+    .kb-selected-wrap {
+      margin-top:8px;
+    }
+    .kb-selected-list {
+      display:flex;
+      flex-wrap:wrap;
+      gap:6px;
+      margin-top:6px;
+    }
+    .kb-chip {
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      padding:6px 10px;
+      border-radius:999px;
+      border:1px solid var(--line);
+      background:rgba(255,255,255,.72);
+      font-size:12px;
+      color:var(--txt);
+    }
+    .kb-chip button {
+      border:none;
+      background:transparent;
+      color:var(--muted);
+      cursor:pointer;
+      padding:0;
+      font-size:12px;
+      line-height:1;
+    }
+    .kb-chip button:hover { color:var(--danger); }
+    .kb-selected-empty {
+      font-size:12px;
+      color:var(--muted);
+      padding:4px 0;
+    }
     .shared-kb-bind label {
       font-size:12px;
       color:var(--muted);
@@ -1035,10 +1082,10 @@ APP_HTML = """
         <div class="global-title" data-i18n="app_brand">Marketing Copilot</div>
       </div>
       <div class="global-actions">
-        <button class="btn" onclick="gotoGroups()" data-i18n="group_mgmt">组管理</button>
-        <button class="btn" onclick="changePassword()" data-i18n="change_password">修改密码</button>
-        <button class="btn" onclick="gotoAdmin()" id="admin-btn" style="display:none" data-i18n="user_mgmt">用户管理</button>
-        <button class="btn" onclick="logout()" data-i18n="logout">退出</button>
+        <button class="btn" onclick="gotoGroups()" data-i18n="group_mgmt">Group Management</button>
+        <button class="btn" onclick="changePassword()" data-i18n="change_password">Change Password</button>
+        <button class="btn" onclick="gotoAdmin()" id="admin-btn" style="display:none" data-i18n="user_mgmt">User Management</button>
+        <button class="btn" onclick="logout()" data-i18n="logout">Log Out</button>
       </div>
     </div>
 
@@ -1046,15 +1093,15 @@ APP_HTML = """
       <aside class="sidebar">
         <div class="topline">
           <div class="topline-row">
-            <strong data-i18n="conversation_list">会话记录</strong>
-            <button class="btn side-toggle-btn" type="button" id="toggle-sidebar-btn" onclick="toggleSidebar()">收起侧栏</button>
+            <strong data-i18n="conversation_list">Conversations</strong>
+            <button class="btn side-toggle-btn" type="button" id="toggle-sidebar-btn" onclick="toggleSidebar()">Collapse Sidebar</button>
           </div>
           <div class="quick-actions">
-            <button class="btn accent" onclick="createConversation('chat')" data-i18n="new_chat_conversation">+ 新对话</button>
-            <button class="btn" onclick="createConversation('marketing')" data-i18n="new_marketing_conversation">+ 营销任务</button>
+            <button class="btn accent" onclick="createConversation('chat')" data-i18n="new_chat_conversation">+ New Chat</button>
+            <button class="btn" onclick="createConversation('marketing')" data-i18n="new_marketing_conversation">+ New Marketing Task</button>
           </div>
           <div class="quick-secondary">
-            <button class="btn" onclick="gotoKB()" data-i18n="kb_mgmt">Knowledge Base 管理</button>
+            <button class="btn" onclick="gotoKB()" data-i18n="kb_mgmt">Knowledge Base Management</button>
           </div>
         </div>
         <div class="badge" id="user-badge"></div>
@@ -1065,45 +1112,45 @@ APP_HTML = """
 
       <section class="main">
         <div class="head">
-          <strong id="chat-title" data-i18n="no_conversation">未选择会话</strong>
+          <strong id="chat-title" data-i18n="no_conversation">No conversation selected</strong>
           <div class="head-controls">
             <div class="control">
-              <label for="model-select" data-i18n="model_label">模型</label>
+              <label for="model-select" data-i18n="model_label">Model</label>
               <select id="model-select" onchange="changeModel()"></select>
             </div>
             <div class="control">
-              <label for="thinking-depth-select" data-i18n="thinking_depth_label">思考深度</label>
+              <label for="thinking-depth-select" data-i18n="thinking_depth_label">Thinking Depth</label>
               <select id="thinking-depth-select" onchange="changeThinkingDepth()">
-                <option value="low" data-i18n="thinking_depth_low">标准（1x）</option>
-                <option value="medium" data-i18n="thinking_depth_medium">深入（2x）</option>
-                <option value="high" data-i18n="thinking_depth_high">深度（4x）</option>
+                <option value="low" data-i18n="thinking_depth_low">Standard (1x)</option>
+                <option value="medium" data-i18n="thinking_depth_medium">Deep (2x)</option>
+                <option value="high" data-i18n="thinking_depth_high">Maximum (4x)</option>
               </select>
             </div>
             <div class="control">
-              <label for="task-mode-select" data-i18n="mode_label">任务模式</label>
+              <label for="task-mode-select" data-i18n="mode_label">Task Mode</label>
               <select id="task-mode-select" onchange="changeTaskMode()">
-                <option value="chat" data-i18n="mode_chat">普通聊天</option>
-                <option value="marketing" data-i18n="mode_marketing">营销任务</option>
+                <option value="chat" data-i18n="mode_chat">General Chat</option>
+                <option value="marketing" data-i18n="mode_marketing">Marketing Task</option>
               </select>
             </div>
             <div class="control">
-              <label for="visibility-select" data-i18n="visibility_label">可见范围</label>
+              <label for="visibility-select" data-i18n="visibility_label">Visibility</label>
               <select id="visibility-select" onchange="handleVisibilityModeChange()">
-                <option value="private" data-i18n="visibility_private">仅自己</option>
-                <option value="task" data-i18n="visibility_task">任务小组</option>
-                <option value="company" data-i18n="visibility_company">公司组</option>
+                <option value="private" data-i18n="visibility_private">Private</option>
+                <option value="task" data-i18n="visibility_task">Task Group</option>
+                <option value="company" data-i18n="visibility_company">Company Group</option>
               </select>
             </div>
             <div class="control">
-              <label for="visibility-group-select" data-i18n="group_label">共享组</label>
+              <label for="visibility-group-select" data-i18n="group_label">Share Group</label>
               <select id="visibility-group-select"></select>
             </div>
             <div class="head-actions">
-              <button class="btn" onclick="saveConversationVisibility()" data-i18n="save_visibility">保存权限</button>
-              <button class="btn" onclick="exportConversation()" data-i18n="export_chat">导出聊天</button>
-              <button class="btn" onclick="toggleTracePanel()" id="toggle-trace-btn">编排轨迹</button>
-              <button class="btn" onclick="renameConversation()" data-i18n="rename_chat">重命名</button>
-              <button class="btn" onclick="deleteConversation()" data-i18n="delete_chat">删除聊天</button>
+              <button class="btn" onclick="saveConversationVisibility()" data-i18n="save_visibility">Save Visibility</button>
+              <button class="btn" onclick="exportConversation()" data-i18n="export_chat">Export Chat</button>
+              <button class="btn" onclick="toggleTracePanel()" id="toggle-trace-btn">Orchestration Trace</button>
+              <button class="btn" onclick="renameConversation()" data-i18n="rename_chat">Rename</button>
+              <button class="btn" onclick="deleteConversation()" data-i18n="delete_chat">Delete</button>
             </div>
           </div>
         </div>
@@ -1112,11 +1159,11 @@ APP_HTML = """
 
         <div class="trace-panel hidden" id="trace-panel">
           <div class="trace-head">
-            <strong data-i18n="trace_title">编排轨迹</strong>
+            <strong data-i18n="trace_title">Orchestration Trace</strong>
             <div class="trace-tools">
-              <label for="trace-run-select" data-i18n="trace_run_label">记录</label>
+              <label for="trace-run-select" data-i18n="trace_run_label">Run</label>
               <select id="trace-run-select" onchange="onTraceRunChange()"></select>
-              <button class="btn" type="button" id="toggle-trace-content-btn" onclick="toggleTraceCompact()">收起</button>
+              <button class="btn" type="button" id="toggle-trace-content-btn" onclick="toggleTraceCompact()">Collapse</button>
             </div>
           </div>
           <div class="trace-body" id="trace-body">
@@ -1125,18 +1172,18 @@ APP_HTML = """
               <section class="trace-stage">
                 <h4 data-i18n="trace_stage_brief">BriefNormalizer</h4>
                 <div class="trace-story" id="trace-brief-story"></div>
-                <div class="trace-line"><span class="k" data-i18n="trace_constraints">约束</span></div>
+                <div class="trace-line"><span class="k" data-i18n="trace_constraints">Constraints</span></div>
                 <ul class="trace-bullets" id="trace-brief-constraints-list"></ul>
-                <div class="trace-line"><span class="k" data-i18n="trace_missing">缺失字段</span></div>
+                <div class="trace-line"><span class="k" data-i18n="trace_missing">Missing Info</span></div>
                 <ul class="trace-bullets" id="trace-brief-missing-list"></ul>
-                <div class="trace-line"><span class="k" data-i18n="trace_assumptions">可执行假设</span></div>
+                <div class="trace-line"><span class="k" data-i18n="trace_assumptions">Executable Assumptions</span></div>
                 <ul class="trace-bullets" id="trace-brief-assumptions-list"></ul>
               </section>
 
               <section class="trace-stage">
                 <h4 data-i18n="trace_stage_plan">Planner</h4>
                 <div class="trace-story" id="trace-plan-story"></div>
-                <div class="trace-line"><span class="k" data-i18n="trace_experiment_matrix">实验矩阵</span></div>
+                <div class="trace-line"><span class="k" data-i18n="trace_experiment_matrix">Experiment Matrix</span></div>
                 <ul class="trace-bullets" id="trace-plan-experiments-list"></ul>
               </section>
 
@@ -1149,7 +1196,7 @@ APP_HTML = """
                 <h4 data-i18n="trace_stage_eval">Evaluator</h4>
                 <div class="trace-story" id="trace-eval-story"></div>
                 <div class="score-grid" id="trace-eval-scores"></div>
-                <div class="trace-line"><span class="k" data-i18n="trace_reasons">可追踪理由</span></div>
+                <div class="trace-line"><span class="k" data-i18n="trace_reasons">Traceable Reasons</span></div>
                 <ol class="reason-list" id="trace-eval-reasons"></ol>
               </section>
             </div>
@@ -1158,8 +1205,8 @@ APP_HTML = """
 
         <div class="composer" id="composer">
         <div class="composer-head">
-          <strong data-i18n="composer_title">输入区</strong>
-          <button class="btn" type="button" id="toggle-composer-btn" onclick="toggleComposer()">收起</button>
+          <strong data-i18n="composer_title">Composer</strong>
+          <button class="btn" type="button" id="toggle-composer-btn" onclick="toggleComposer()">Collapse</button>
         </div>
         <div class="composer-content" id="composer-content">
         <div class="shared-kb-bind">
@@ -1172,6 +1219,14 @@ APP_HTML = """
               <label for="kb-version-select" data-i18n="kb_version_label">Knowledge Base Version</label>
               <select id="kb-version-select" onchange="changeKBVersion()"></select>
             </div>
+          </div>
+          <div class="shared-kb-actions">
+            <button class="btn" type="button" onclick="addSelectedKB()" data-i18n="kb_add_btn">Add Knowledge Base</button>
+            <button class="btn" type="button" onclick="clearConversationKBs()" data-i18n="kb_clear_btn">Clear All</button>
+          </div>
+          <div class="kb-selected-wrap">
+            <label data-i18n="kb_selected_label">Active Knowledge Bases</label>
+            <div class="kb-selected-list" id="kb-selected-list"></div>
           </div>
         </div>
         <div class="brief-card hidden" id="marketing-brief">
@@ -1186,7 +1241,7 @@ APP_HTML = """
                 <option value="landing_page">landing_page</option>
                 <option value="other">other</option>
               </select>
-              <div class="hint" data-i18n="brief_channel_hint">可多选（按住 Ctrl/Cmd 可连续选择）。</div>
+              <div class="hint" data-i18n="brief_channel_hint">Multi-select supported. Hold Ctrl/Cmd to choose multiple channels.</div>
             </div>
             <div>
               <label for="brief-product" data-i18n="brief_product">Product</label>
@@ -1205,7 +1260,7 @@ APP_HTML = """
               <textarea id="brief-extra"></textarea>
             </div>
             <div class="full">
-              <label data-i18n="output_sections_label">输出内容模块</label>
+              <label data-i18n="output_sections_label">Output Sections</label>
               <div class="output-sections" id="output-sections">
                 <label class="output-option">
                   <input type="checkbox" value="brief" />
@@ -1224,22 +1279,23 @@ APP_HTML = """
                   <span data-i18n="output_section_evaluation">Evaluation</span>
                 </label>
               </div>
-              <div class="hint" data-i18n="output_sections_hint">可多选；不选时默认返回生成内容。</div>
+              <div class="hint" data-i18n="output_sections_hint">Select one or more sections. If none is selected, marketing content is returned by default.</div>
             </div>
           </div>
         </div>
         <label for="input" data-i18n="brief_prompt" style="font-size:12px; color:var(--muted); display:block; margin-bottom:4px;">Prompt</label>
-        <textarea id="input" data-i18n-placeholder="input_placeholder" placeholder="输入你的营销任务，例如：给 B2B SaaS 产品写 3 个 LinkedIn 开场文案"></textarea>
+        <textarea id="input" data-i18n-placeholder="input_placeholder" placeholder="Describe your marketing task, for example: write 3 LinkedIn hooks for a B2B SaaS launch"></textarea>
         <div class="kbd-hint">Ctrl/Cmd + Enter</div>
         <div class="upload">
-          <label for="doc-file" data-i18n="upload_label">上传文档</label>
-          <input id="doc-file" type="file" />
-          <button class="btn" onclick="uploadDocument()" data-i18n="upload_btn">上传</button>
+          <label for="doc-file" data-i18n="upload_label">Upload File</label>
+          <input id="doc-file" type="file" accept=".txt,.md,.csv,.json,.log,.py,.html,.xml,.yaml,.yml,.pdf,.docx" />
+          <button class="btn" onclick="uploadDocument()" data-i18n="upload_btn">Upload</button>
         </div>
+        <div class="hint" data-i18n="upload_help">Supports TXT, MD, CSV, JSON, HTML, XML, YAML, PDF, and DOCX. Max 3 MB. Scanned PDFs are not supported yet.</div>
         <div class="doc-list" id="doc-list"></div>
           <div class="action">
-            <span class="hint" data-i18n="hint">每个用户仅能访问自己的会话和消息。</span>
-            <button class="btn accent" onclick="sendMessage()" data-i18n="send">发送</button>
+            <span class="hint" data-i18n="hint">Each user can access only their own private chats and the chats shared with them.</span>
+            <button class="btn accent" onclick="sendMessage()" data-i18n="send">Send</button>
           </div>
         </div>
         </div>
@@ -1269,6 +1325,25 @@ const I18N = {
     mode_label: '任务模式',
     kb_label: 'Knowledge Base',
     kb_version_label: 'Knowledge Base 版本',
+    kb_add_btn: 'Add Knowledge Base',
+    kb_clear_btn: 'Clear All',
+    kb_selected_label: 'Active Knowledge Bases',
+    kb_selected_empty: 'No Knowledge Base attached to this chat yet.',
+    kb_add_failed: 'Failed to attach Knowledge Base',
+    kb_copy: 'Copy Knowledge Base',
+    kb_copy_success: 'Knowledge Base copied',
+    kb_copy_failed: 'Failed to copy Knowledge Base',
+    kb_copy_key_prompt: 'Enter the new Knowledge Base key for the copy',
+    kb_copy_name_prompt: 'Enter the display name for the copy',
+    kb_submit_proposal: 'Submit Update Proposal',
+    kb_proposal_success: 'Update proposal submitted',
+    kb_proposal_failed: 'Failed to submit update proposal',
+    kb_owner_review: 'Owner Review Inbox',
+    kb_my_proposals: 'My Submitted Proposals',
+    kb_no_proposals: 'No Knowledge Base update proposals.',
+    kb_approve: 'Approve',
+    kb_reject: 'Reject',
+    kb_review_note_prompt: 'Optional review note',
     kb_create: '新建 Knowledge Base 版本',
     kb_mgmt: 'Knowledge Base 管理',
     group_mgmt: '组管理',
@@ -1306,6 +1381,7 @@ const I18N = {
     logout: '退出',
     upload_label: '上传文档',
     upload_btn: '上传',
+    upload_help: '支持 TXT、MD、CSV、JSON、HTML、XML、YAML、PDF、DOCX；最大 3 MB。扫描版 PDF 暂不支持。',
     input_placeholder: '输入你的营销任务，例如：给 B2B SaaS 产品写 3 个 LinkedIn 开场文案',
     chat_input_placeholder: '输入任意消息进行普通聊天',
     hint: '默认仅自己可见；设置为任务组/公司组后，组内成员可共享访问。',
@@ -1401,6 +1477,25 @@ const I18N = {
     mode_label: 'Task Mode',
     kb_label: 'Knowledge Base',
     kb_version_label: 'Knowledge Base Version',
+    kb_add_btn: 'Add Knowledge Base',
+    kb_clear_btn: 'Clear All',
+    kb_selected_label: 'Active Knowledge Bases',
+    kb_selected_empty: 'No Knowledge Base attached to this chat yet.',
+    kb_add_failed: 'Failed to attach Knowledge Base',
+    kb_copy: 'Copy Knowledge Base',
+    kb_copy_success: 'Knowledge Base copied',
+    kb_copy_failed: 'Failed to copy Knowledge Base',
+    kb_copy_key_prompt: 'Enter the new Knowledge Base key for the copy',
+    kb_copy_name_prompt: 'Enter the display name for the copy',
+    kb_submit_proposal: 'Submit Update Proposal',
+    kb_proposal_success: 'Update proposal submitted',
+    kb_proposal_failed: 'Failed to submit update proposal',
+    kb_owner_review: 'Owner Review Inbox',
+    kb_my_proposals: 'My Submitted Proposals',
+    kb_no_proposals: 'No Knowledge Base update proposals.',
+    kb_approve: 'Approve',
+    kb_reject: 'Reject',
+    kb_review_note_prompt: 'Optional review note',
     kb_create: 'New Knowledge Base Version',
     kb_mgmt: 'Knowledge Base Management',
     group_mgmt: 'Group Management',
@@ -1438,6 +1533,7 @@ const I18N = {
     logout: 'Log Out',
     upload_label: 'Upload document',
     upload_btn: 'Upload',
+    upload_help: 'Supported: TXT, MD, CSV, JSON, HTML, XML, YAML, PDF, DOCX. Max 3 MB. Scanned PDFs are not supported yet.',
     input_placeholder: 'Type your marketing task, e.g., write 3 LinkedIn hooks for a B2B SaaS launch',
     chat_input_placeholder: 'Type a free-form message to chat with the agent',
     hint: 'Private by default. Task-group/company visibility shares chats with approved members.',
@@ -1514,6 +1610,7 @@ const I18N = {
     choose_group: 'Choose group'
   }
 };
+I18N.zh = I18N.en;
 
 let me = null;
 let conversations = [];
@@ -1719,6 +1816,7 @@ function applyI18n() {
   }
   renderKBKeySelect();
   renderKBVersionSelect();
+  renderSelectedKBBindings();
   renderVisibilityGroupSelect();
   renderConversations();
   renderDocuments();
@@ -1761,6 +1859,44 @@ function selectedChannels() {
     .filter((option) => option.selected && option.value)
     .map((option) => option.value.trim().toLowerCase())
     .filter(Boolean);
+}
+
+function compactHistoryText(value) {
+  return String(value || '').replace(/\s+/g, ' ').trim();
+}
+
+function formatOutputSectionsForHistory(outputSections) {
+  const labelMap = {
+    brief: 'Brief',
+    plan: 'Plan',
+    generator: 'Marketing Content',
+    evaluation: 'Evaluator',
+  };
+  if (!Array.isArray(outputSections)) return '';
+  return outputSections
+    .map((item) => String(item || '').trim().toLowerCase())
+    .filter(Boolean)
+    .map((item) => labelMap[item] || item.replace(/_/g, ' ').replace(/\\b\\w/g, (ch) => ch.toUpperCase()))
+    .join(', ');
+}
+
+function formatPendingUserMessage(content, payload, taskMode='chat') {
+  if (taskMode !== 'marketing') return content;
+  const sections = [
+    ['Prompt', compactHistoryText(content)],
+    ['Channels', Array.isArray(payload.channels) ? payload.channels.join(', ') : ''],
+    ['Product', compactHistoryText(payload.product)],
+    ['Audience', compactHistoryText(payload.audience)],
+    ['Objective', compactHistoryText(payload.objective)],
+    ['Extra Requirements', compactHistoryText(payload.extra_requirements)],
+    ['Output Sections', formatOutputSectionsForHistory(payload.output_sections)],
+  ].filter(([, value]) => value);
+
+  const lines = ['## Marketing Request', ''];
+  for (const [label, value] of sections) {
+    lines.push(`**${label}**`, value, '');
+  }
+  return lines.join('\\n').trim();
 }
 
 async function api(url, options={}) {
@@ -1940,10 +2076,13 @@ function createStreamRenderer(node, box) {
       flush();
     },
     async finish(finalText='') {
-      const knownLength = renderedText.length + pendingText.length;
-      if (finalText && finalText.length > knownLength) {
-        pendingText += finalText.slice(knownLength);
-        flush();
+      if (finalText) {
+        renderedText = String(finalText);
+        pendingText = '';
+        setMessageContent(node, renderedText);
+        box.scrollTop = box.scrollHeight;
+      } else if (pendingText.length) {
+        await flush();
       }
       finished = true;
       if (!running && !pendingText.length && resolveDone) {
@@ -2149,7 +2288,7 @@ function renderTracePanel() {
   for (const [key, label] of scoreKeys) {
     const item = document.createElement('div');
     item.className = 'score-item';
-    item.innerHTML = `<div class="k">${label}</div><div class="v">${scores[key] ?? t('trace_na')}</div>`;
+    item.innerHTML = `<div class="k">${label}</div><div class="v">${scores[key] != null ? scores[key] : t('trace_na')}</div>`;
     scoreBox.appendChild(item);
   }
 
@@ -2497,7 +2636,8 @@ function syncTaskModeSelect() {
 function renderVisibilityGroupSelect(visibilityMode = null) {
   const select = document.getElementById('visibility-group-select');
   if (!select) return;
-  const targetVisibility = visibilityMode || document.getElementById('visibility-select')?.value || 'private';
+  const visibilitySelect = document.getElementById('visibility-select');
+  const targetVisibility = visibilityMode || (visibilitySelect ? visibilitySelect.value : '') || 'private';
   const requiredType = targetVisibility === 'company' ? 'company' : (targetVisibility === 'task' ? 'task' : null);
   const previous = select.value;
   select.innerHTML = '';
@@ -2533,7 +2673,7 @@ function syncConversationVisibilityUI() {
   visibilitySelect.disabled = false;
   visibilitySelect.value = active.visibility || 'private';
   renderVisibilityGroupSelect(visibilitySelect.value);
-  const ownerId = active.user_id ?? null;
+  const ownerId = active.user_id != null ? active.user_id : null;
   const isOwner = me && ownerId === me.id;
   visibilitySelect.disabled = !isOwner;
   groupSelect.disabled = !isOwner;
@@ -2551,7 +2691,7 @@ function handleVisibilityModeChange() {
   if (!visibilitySelect || !groupSelect) return;
   renderVisibilityGroupSelect(visibilitySelect.value);
   const active = currentConversation();
-  const ownerId = active ? (active.user_id ?? null) : null;
+  const ownerId = active && active.user_id != null ? active.user_id : null;
   const isOwner = !!(me && active && ownerId === me.id);
   if (!isOwner) return;
   const vis = visibilitySelect.value;
@@ -2623,6 +2763,43 @@ function renderKBKeySelect() {
   }
 }
 
+function renderSelectedKBBindings() {
+  const box = document.getElementById('kb-selected-list');
+  if (!box) return;
+  box.innerHTML = '';
+  if (!activeConversationId) {
+    const empty = document.createElement('div');
+    empty.className = 'kb-selected-empty';
+    empty.textContent = t('no_chat_selected');
+    box.appendChild(empty);
+    return;
+  }
+  const active = currentConversation();
+  const bindings = (active && active.kb_bindings) ? active.kb_bindings : [];
+  if (!bindings.length) {
+    const empty = document.createElement('div');
+    empty.className = 'kb-selected-empty';
+    empty.textContent = t('kb_selected_empty');
+    box.appendChild(empty);
+    return;
+  }
+  for (const binding of bindings) {
+    const pill = document.createElement('div');
+    pill.className = 'kb-chip';
+    const ownerText = binding.owner_username && me && binding.owner_username !== me.username
+      ? ` · ${t('shared_from')}: ${binding.owner_username}`
+      : '';
+    pill.innerHTML = `<span>${binding.kb_name} · v${binding.kb_version}${ownerText}</span>`;
+    const removeBtn = document.createElement('button');
+    removeBtn.type = 'button';
+    removeBtn.textContent = '×';
+    removeBtn.title = 'Remove';
+    removeBtn.onclick = () => removeConversationKB(binding.kb_key, binding.kb_version);
+    pill.appendChild(removeBtn);
+    box.appendChild(pill);
+  }
+}
+
 function renderKBVersionSelect() {
   const select = document.getElementById('kb-version-select');
   const previous = select.value;
@@ -2676,6 +2853,7 @@ async function syncKBSelects() {
     keySelect.disabled = true;
     versionSelect.disabled = true;
     suppressKBChange = false;
+    renderSelectedKBBindings();
     return;
   }
 
@@ -2687,10 +2865,15 @@ async function syncKBSelects() {
     renderKBKeySelect();
   }
   const active = conversations.find((x) => x.id === activeConversationId);
-  const selectedKey = active && active.kb_key ? active.kb_key : '';
+  const activeBindings = (active && active.kb_bindings) ? active.kb_bindings : [];
+  let selectedKey = keySelect.value;
+  if (!selectedKey || ![...keySelect.options].some((opt) => opt.value === selectedKey)) {
+    selectedKey = activeBindings.length ? activeBindings[0].kb_key : (kbList[0] ? kbList[0].kb_key : '');
+  }
   suppressKBChange = true;
   keySelect.value = selectedKey;
   suppressKBChange = false;
+  renderSelectedKBBindings();
 
   if (!selectedKey) {
     kbVersions = [];
@@ -2700,8 +2883,9 @@ async function syncKBSelects() {
 
   await loadKBVersions(selectedKey);
   suppressKBChange = true;
-  if (active && active.kb_version) {
-    versionSelect.value = String(active.kb_version);
+  const selectedBinding = activeBindings.find((item) => item.kb_key === selectedKey);
+  if (selectedBinding && selectedBinding.kb_version) {
+    versionSelect.value = String(selectedBinding.kb_version);
   }
   if (!versionSelect.value && kbVersions.length) {
     versionSelect.value = String(kbVersions[0].version);
@@ -2709,53 +2893,88 @@ async function syncKBSelects() {
   suppressKBChange = false;
 }
 
-async function updateConversationKB(kbKey, kbVersion) {
+async function updateConversationKB(bindings) {
   if (!activeConversationId) return null;
-  const payload = kbKey && kbVersion
-    ? {kb_key: kbKey, kb_version: Number(kbVersion)}
-    : {kb_key: null, kb_version: null};
+  const normalizedBindings = Array.isArray(bindings)
+    ? bindings.map((item) => ({kb_key: item.kb_key, kb_version: Number(item.kb_version)}))
+    : [];
+  const payload = {kb_bindings: normalizedBindings};
   const data = await api(`/api/conversations/${activeConversationId}/kb`, {
     method:'PATCH',
     body: JSON.stringify(payload)
   });
   conversations = conversations.map((c) => (
     c.id === activeConversationId
-      ? {...c, kb_key: data.kb_key, kb_version: data.kb_version}
+      ? {
+          ...c,
+          kb_key: data.kb_key,
+          kb_version: data.kb_version,
+          kb_bindings: data.kb_bindings || [],
+        }
       : c
   ));
+  renderSelectedKBBindings();
   return data;
 }
 
 async function changeKBKey() {
-  if (suppressKBChange || !activeConversationId) return;
+  if (suppressKBChange) return;
   const kbKey = document.getElementById('kb-select').value;
   if (!kbKey) {
     kbVersions = [];
     renderKBVersionSelect();
-    await updateConversationKB(null, null);
     return;
   }
   await loadKBVersions(kbKey);
-  if (!kbVersions.length) {
-    await updateConversationKB(null, null);
-    return;
-  }
   const versionSelect = document.getElementById('kb-version-select');
   suppressKBChange = true;
-  versionSelect.value = String(kbVersions[0].version);
+  if (kbVersions.length) {
+    versionSelect.value = String(kbVersions[0].version);
+  } else {
+    versionSelect.value = '';
+  }
   suppressKBChange = false;
-  await updateConversationKB(kbKey, Number(versionSelect.value));
 }
 
 async function changeKBVersion() {
-  if (suppressKBChange || !activeConversationId) return;
+  if (suppressKBChange) return;
+}
+
+async function addSelectedKB() {
+  if (!activeConversationId) {
+    alert(t('no_chat_selected'));
+    return;
+  }
   const kbKey = document.getElementById('kb-select').value;
   const versionRaw = document.getElementById('kb-version-select').value;
   if (!kbKey || !versionRaw) {
-    await updateConversationKB(null, null);
+    alert(t('kb_add_failed'));
     return;
   }
-  await updateConversationKB(kbKey, Number(versionRaw));
+  const active = currentConversation();
+  const existingBindings = (active && active.kb_bindings) ? [...active.kb_bindings] : [];
+  if (existingBindings.some((item) => item.kb_key === kbKey && Number(item.kb_version) === Number(versionRaw))) {
+    renderSelectedKBBindings();
+    return;
+  }
+  try {
+    await updateConversationKB([...existingBindings, {kb_key: kbKey, kb_version: Number(versionRaw)}]);
+  } catch (e) {
+    alert(`${t('kb_add_failed')}: ${e.message}`);
+  }
+}
+
+async function removeConversationKB(kbKey, kbVersion) {
+  if (!activeConversationId) return;
+  const active = currentConversation();
+  const existingBindings = (active && active.kb_bindings) ? [...active.kb_bindings] : [];
+  const nextBindings = existingBindings.filter((item) => !(item.kb_key === kbKey && Number(item.kb_version) === Number(kbVersion)));
+  await updateConversationKB(nextBindings);
+}
+
+async function clearConversationKBs() {
+  if (!activeConversationId) return;
+  await updateConversationKB([]);
 }
 
 async function createKbVersion() {
@@ -2797,7 +3016,9 @@ async function createKbVersion() {
       suppressKBChange = true;
       document.getElementById('kb-version-select').value = String(created.version);
       suppressKBChange = false;
-      await updateConversationKB(created.kb_key, created.version);
+      const active = currentConversation();
+      const existingBindings = (active && active.kb_bindings) ? [...active.kb_bindings] : [];
+      await updateConversationKB([...existingBindings, {kb_key: created.kb_key, kb_version: created.version}]);
     }
     alert(`${t('kb_create_success')} ${created.kb_key} v${created.version}`);
   } catch (e) {
@@ -2975,7 +3196,8 @@ async function loadConversations() {
 
 async function createConversation(taskMode='chat') {
   const localizedDefaultTitle = defaultConversationTitle(taskMode);
-  const selectedDepth = normalizeThinkingDepth(document.getElementById('thinking-depth-select')?.value);
+  const thinkingDepthSelect = document.getElementById('thinking-depth-select');
+  const selectedDepth = normalizeThinkingDepth(thinkingDepthSelect ? thinkingDepthSelect.value : 'low');
   const created = await api('/api/conversations', {
     method:'POST',
     body:JSON.stringify({
@@ -3100,6 +3322,10 @@ async function uploadDocument() {
     });
     fileInput.value = '';
     await loadDocuments(activeConversationId);
+    const refreshedItems = await api(`/api/conversations/${activeConversationId}/messages`);
+    renderMessages(refreshedItems);
+    await loadConversations();
+    renderConversations();
   } catch (e) {
     alert(`${t('upload_failed')}: ${e.message}`);
   }
@@ -3117,13 +3343,28 @@ async function sendMessage() {
   const content = input.value.trim();
   if (!content) return;
   input.value = '';
+  const active = currentConversation();
+  const payload = { content, ui_language: currentLang };
+  if (active && active.task_mode === 'marketing') {
+    const channels = selectedChannels();
+    payload.channels = channels;
+    payload.channel = channels.length ? channels[0] : null;
+    payload.product = document.getElementById('brief-product').value.trim() || null;
+    payload.audience = document.getElementById('brief-audience').value.trim() || null;
+    payload.objective = document.getElementById('brief-objective').value.trim() || null;
+    payload.extra_requirements = document.getElementById('brief-extra').value.trim() || null;
+    payload.output_sections = selectedOutputSections();
+  }
 
   const box = document.getElementById('messages');
   const empty = box.querySelector('.empty-state');
   if (empty) empty.remove();
   const pendingUser = document.createElement('div');
   pendingUser.className = 'msg user';
-  setMessageContent(pendingUser, content);
+  setMessageContent(
+    pendingUser,
+    formatPendingUserMessage(content, payload, active && active.task_mode ? active.task_mode : 'chat')
+  );
   box.appendChild(pendingUser);
 
   const pendingBot = document.createElement('div');
@@ -3134,18 +3375,6 @@ async function sendMessage() {
   const renderer = createStreamRenderer(pendingBot, box);
 
   try {
-    const active = currentConversation();
-    const payload = { content, ui_language: currentLang };
-    if (active && active.task_mode === 'marketing') {
-      const channels = selectedChannels();
-      payload.channels = channels;
-      payload.channel = channels.length ? channels[0] : null;
-      payload.product = document.getElementById('brief-product').value.trim() || null;
-      payload.audience = document.getElementById('brief-audience').value.trim() || null;
-      payload.objective = document.getElementById('brief-objective').value.trim() || null;
-      payload.extra_requirements = document.getElementById('brief-extra').value.trim() || null;
-      payload.output_sections = selectedOutputSections();
-    }
     let finalText = '';
     let streamSucceeded = false;
     if (typeof ReadableStream !== 'undefined') {
@@ -3394,6 +3623,7 @@ KB_HTML = """
       grid-template-columns: 320px 1fr;
       gap:10px;
     }
+    .span-2 { grid-column:1 / -1; }
     .card {
       background:rgba(255,255,255,.56);
       border:1px solid var(--line);
@@ -3455,6 +3685,62 @@ KB_HTML = """
       padding:6px 9px;
       font-size:12px;
     }
+    .subtle {
+      font-size:12px;
+      color:var(--muted);
+      margin-top:-2px;
+      margin-bottom:6px;
+    }
+    .proposal-list {
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+      max-height:360px;
+      overflow:auto;
+      padding-right:2px;
+    }
+    .proposal-item {
+      border:1px solid var(--line);
+      border-radius:12px;
+      padding:10px;
+      background:rgba(255,255,255,.62);
+    }
+    .proposal-item strong {
+      display:block;
+      margin-bottom:4px;
+      font-size:13px;
+    }
+    .proposal-meta {
+      color:var(--muted);
+      font-size:11px;
+      margin-bottom:8px;
+      font-family:"IBM Plex Mono",ui-monospace,monospace;
+    }
+    .proposal-actions {
+      display:flex;
+      gap:6px;
+      flex-wrap:wrap;
+      margin-top:8px;
+    }
+    .proposal-actions button {
+      width:auto;
+      padding:6px 9px;
+      font-size:12px;
+    }
+    .status-pill {
+      display:inline-flex;
+      align-items:center;
+      gap:4px;
+      border-radius:999px;
+      padding:4px 8px;
+      border:1px solid var(--line);
+      background:rgba(255,255,255,.74);
+      font-size:11px;
+      color:var(--txt);
+    }
+    .status-pill.pending { color:#8a5300; border-color:#f2d29d; background:#fff8eb; }
+    .status-pill.approved { color:var(--ok); border-color:#b8e2d7; background:#f3fcf9; }
+    .status-pill.rejected { color:var(--danger); border-color:#f0c9c9; background:#fff7f7; }
     .msg {
       font-size:12px;
       margin-top:8px;
@@ -3490,47 +3776,47 @@ KB_HTML = """
 <body>
   <div class="wrap">
     <div class="top">
-      <h2 data-i18n="title">Knowledge Base 管理</h2>
+      <h2 data-i18n="title">Knowledge Base Management</h2>
       <div class="toolbar">
         <div class="top-tabs">
-          <button class="tab-btn" onclick="backToApp()" data-i18n="back">返回聊天</button>
-          <button class="tab-btn" onclick="logout()" data-i18n="logout">退出</button>
+          <button class="tab-btn" onclick="backToApp()" data-i18n="back">Back to Chat</button>
+          <button class="tab-btn" onclick="logout()" data-i18n="logout">Log Out</button>
         </div>
       </div>
     </div>
     <div class="layout">
       <div class="card">
-        <h3 data-i18n="kb_list">Knowledge Base 列表</h3>
+        <h3 data-i18n="kb_list">Knowledge Base List</h3>
         <div id="kb-list" class="list"></div>
       </div>
       <div class="card">
         <div class="grid">
           <div>
-            <label for="kb-key-select" data-i18n="select_key">选择 Knowledge Base Key</label>
+            <label for="kb-key-select" data-i18n="select_key">Select Knowledge Base Key</label>
             <select id="kb-key-select" onchange="changeKBKey()"></select>
           </div>
           <div>
-            <label for="kb-version-select-page" data-i18n="select_version">选择版本</label>
+            <label for="kb-version-select-page" data-i18n="select_version">Select Version</label>
             <select id="kb-version-select-page" onchange="loadSelectedVersion()"></select>
           </div>
           <div>
-            <label for="kb-visibility" data-i18n="visibility_label">可见范围</label>
+            <label for="kb-visibility" data-i18n="visibility_label">Visibility</label>
             <select id="kb-visibility" onchange="onKBVisibilityChange()">
-              <option value="private" data-i18n="visibility_private">仅自己</option>
-              <option value="task" data-i18n="visibility_task">任务小组</option>
-              <option value="company" data-i18n="visibility_company">公司组</option>
+              <option value="private" data-i18n="visibility_private">Private</option>
+              <option value="task" data-i18n="visibility_task">Task Group</option>
+              <option value="company" data-i18n="visibility_company">Company Group</option>
             </select>
           </div>
           <div>
-            <label for="kb-share-group" data-i18n="group_label">共享组</label>
+            <label for="kb-share-group" data-i18n="group_label">Share Group</label>
             <select id="kb-share-group"></select>
           </div>
           <div class="full">
-            <label for="kb-key-input" data-i18n="new_key">新版本目标 Key（可新建）</label>
+            <label for="kb-key-input" data-i18n="new_key">Target Key for New Version</label>
             <input id="kb-key-input" placeholder="brand_main" />
           </div>
           <div>
-            <label for="kb-name" data-i18n="kb_name">Knowledge Base 名称</label>
+            <label for="kb-name" data-i18n="kb_name">Knowledge Base Name</label>
             <input id="kb-name" />
           </div>
           <div>
@@ -3565,13 +3851,28 @@ KB_HTML = """
             <label for="kb-notes" data-i18n="notes">Notes</label>
             <textarea id="kb-notes"></textarea>
           </div>
+          <div class="full subtle" id="kb-owner-meta"></div>
           <div class="full actions">
-            <button class="primary" onclick="createVersion()" data-i18n="create_version">创建新版本</button>
-            <button onclick="updateVersion()" data-i18n="update_version">更新当前版本</button>
-            <button onclick="deleteVersion()" data-i18n="delete_version">删除当前版本</button>
+            <button class="primary" onclick="createVersion()" data-i18n="create_version">Create New Version</button>
+            <button id="kb-update-btn" onclick="updateVersion()" data-i18n="update_version">Update Current Version</button>
+            <button id="kb-proposal-btn" onclick="submitProposal()" data-i18n="kb_submit_proposal">Submit Update Proposal</button>
+            <button onclick="copyVersion()" data-i18n="kb_copy">Copy Knowledge Base</button>
+            <button id="kb-delete-btn" onclick="deleteVersion()" data-i18n="delete_version">Delete Current Version</button>
           </div>
         </div>
         <div id="msg" class="msg"></div>
+      </div>
+      <div class="card span-2">
+        <div class="grid">
+          <div>
+            <h3 data-i18n="kb_owner_review">Owner Review Inbox</h3>
+            <div id="kb-proposal-inbox" class="proposal-list"></div>
+          </div>
+          <div>
+            <h3 data-i18n="kb_my_proposals">My Submitted Proposals</h3>
+            <div id="kb-proposal-submitted" class="proposal-list"></div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -3612,7 +3913,27 @@ const I18N = {
     required_key: '请输入 Knowledge Base Key',
     invalid_json: 'JSON 格式错误',
     kb_empty: '还没有 Knowledge Base 版本，请先在右侧创建。',
-    shared_from: '共享自'
+    shared_from: '共享自',
+    kb_copy: '复制 Knowledge Base',
+    kb_copy_success: 'Knowledge Base 复制成功',
+    kb_copy_failed: '复制 Knowledge Base 失败',
+    kb_copy_key_prompt: '输入复制后的新 Knowledge Base Key',
+    kb_copy_name_prompt: '输入复制后的显示名称',
+    kb_submit_proposal: '提交更新提案',
+    kb_proposal_success: '更新提案已提交',
+    kb_proposal_failed: '提交更新提案失败',
+    kb_owner_review: '所有者审批收件箱',
+    kb_my_proposals: '我提交的提案',
+    kb_no_proposals: '暂无 Knowledge Base 更新提案。',
+    kb_approve: '批准',
+    kb_reject: '拒绝',
+    kb_review_note_prompt: '可选审批备注',
+    proposal_status_pending: 'Pending',
+    proposal_status_approved: 'Approved',
+    proposal_status_rejected: 'Rejected',
+    kb_owner_meta_owned: 'You own this Knowledge Base version.',
+    kb_owner_meta_shared: 'Shared by',
+    kb_owner_meta_proposal: 'You can suggest changes. The owner must approve them before they are published.'
   },
   en: {
     title: 'Knowledge Base Management',
@@ -3649,9 +3970,30 @@ const I18N = {
     required_key: 'Knowledge Base key is required',
     invalid_json: 'Invalid JSON',
     kb_empty: 'No Knowledge Base versions yet. Create one from the form.',
-    shared_from: 'Shared from'
+    shared_from: 'Shared from',
+    kb_copy: 'Copy Knowledge Base',
+    kb_copy_success: 'Knowledge Base copied',
+    kb_copy_failed: 'Failed to copy Knowledge Base',
+    kb_copy_key_prompt: 'Enter the new Knowledge Base key for the copy',
+    kb_copy_name_prompt: 'Enter the display name for the copy',
+    kb_submit_proposal: 'Submit Update Proposal',
+    kb_proposal_success: 'Update proposal submitted',
+    kb_proposal_failed: 'Failed to submit update proposal',
+    kb_owner_review: 'Owner Review Inbox',
+    kb_my_proposals: 'My Submitted Proposals',
+    kb_no_proposals: 'No Knowledge Base update proposals.',
+    kb_approve: 'Approve',
+    kb_reject: 'Reject',
+    kb_review_note_prompt: 'Optional review note',
+    proposal_status_pending: 'Pending',
+    proposal_status_approved: 'Approved',
+    proposal_status_rejected: 'Rejected',
+    kb_owner_meta_owned: 'You own this Knowledge Base version.',
+    kb_owner_meta_shared: 'Shared by',
+    kb_owner_meta_proposal: 'You can suggest changes. The owner must approve them before they are published.'
   }
 };
+I18N.zh = I18N.en;
 
 let currentLang = 'en';
 let kbList = [];
@@ -3659,6 +4001,9 @@ let kbVersions = [];
 let myGroups = [];
 let me = null;
 let csrfToken = '';
+let selectedKBData = null;
+let proposalInbox = [];
+let submittedProposals = [];
 
 function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || key; }
 function setMsg(text, isWarn=false) {
@@ -3674,6 +4019,8 @@ function applyI18n() {
   renderKBList();
   renderKBKeySelect();
   renderVersionSelect();
+  renderProposalLists();
+  syncKBActionState();
 }
 function setLang(lang) {
   currentLang = 'en';
@@ -3755,10 +4102,71 @@ function renderKBList() {
     box.appendChild(div);
   }
 }
+
+function proposalStatusLabel(status) {
+  if (status === 'approved') return t('proposal_status_approved');
+  if (status === 'rejected') return t('proposal_status_rejected');
+  return t('proposal_status_pending');
+}
+
+function renderProposalCollection(containerId, proposals, allowReview=false) {
+  const box = document.getElementById(containerId);
+  if (!box) return;
+  box.innerHTML = '';
+  if (!proposals.length) {
+    const empty = document.createElement('div');
+    empty.className = 'empty';
+    empty.textContent = t('kb_no_proposals');
+    box.appendChild(empty);
+    return;
+  }
+  for (const proposal of proposals) {
+    const div = document.createElement('div');
+    div.className = 'proposal-item';
+    const approvedSuffix = proposal.approved_version ? ` → v${proposal.approved_version}` : '';
+    div.innerHTML = `
+      <strong>${proposal.proposed_kb_name}</strong>
+      <div class="proposal-meta">${proposal.kb_key} · base v${proposal.base_version}${approvedSuffix}</div>
+      <div class="proposal-meta">Owner: ${proposal.owner_username || 'unknown'} · Proposer: ${proposal.proposer_username || 'unknown'}</div>
+      <div class="proposal-meta">Scope: ${proposal.visibility}${proposal.share_group_name ? ` · ${proposal.share_group_name}` : ''}</div>
+    `;
+    const status = document.createElement('div');
+    status.className = `status-pill ${proposal.status}`;
+    status.textContent = proposalStatusLabel(proposal.status);
+    div.appendChild(status);
+    if (proposal.review_note) {
+      const note = document.createElement('div');
+      note.className = 'subtle';
+      note.textContent = `Note: ${proposal.review_note}`;
+      div.appendChild(note);
+    }
+    if (allowReview && proposal.status === 'pending') {
+      const actionBar = document.createElement('div');
+      actionBar.className = 'proposal-actions';
+      const approve = document.createElement('button');
+      approve.className = 'primary';
+      approve.textContent = t('kb_approve');
+      approve.onclick = () => reviewProposal(proposal.id, 'approve');
+      const reject = document.createElement('button');
+      reject.textContent = t('kb_reject');
+      reject.onclick = () => reviewProposal(proposal.id, 'reject');
+      actionBar.appendChild(approve);
+      actionBar.appendChild(reject);
+      div.appendChild(actionBar);
+    }
+    box.appendChild(div);
+  }
+}
+
+function renderProposalLists() {
+  renderProposalCollection('kb-proposal-inbox', proposalInbox, true);
+  renderProposalCollection('kb-proposal-submitted', submittedProposals, false);
+}
 function renderGroupSelect() {
   const select = document.getElementById('kb-share-group');
   if (!select) return;
-  const visibility = document.getElementById('kb-visibility')?.value || 'private';
+  const visibilitySelect = document.getElementById('kb-visibility');
+  const visibility = (visibilitySelect ? visibilitySelect.value : '') || 'private';
   const requiredType = visibility === 'company' ? 'company' : (visibility === 'task' ? 'task' : null);
   const previous = select.value;
   select.innerHTML = '';
@@ -3836,11 +4244,49 @@ function fillForm(data) {
   document.getElementById('kb-forbidden').value = stringify(data.forbidden_words || []);
   document.getElementById('kb-required').value = stringify(data.required_terms || []);
   document.getElementById('kb-claims').value = stringify(data.claims_policy || {});
-  document.getElementById('kb-examples').value = stringify(data.examples ?? null);
+  document.getElementById('kb-examples').value = stringify(data.examples != null ? data.examples : null);
   document.getElementById('kb-notes').value = data.notes || '';
   document.getElementById('kb-visibility').value = data.visibility || 'private';
   document.getElementById('kb-share-group').value = data.share_group_id ? String(data.share_group_id) : '';
   onKBVisibilityChange();
+  selectedKBData = data;
+  syncKBActionState();
+}
+
+function syncKBActionState() {
+  const updateBtn = document.getElementById('kb-update-btn');
+  const proposalBtn = document.getElementById('kb-proposal-btn');
+  const deleteBtn = document.getElementById('kb-delete-btn');
+  const ownerMeta = document.getElementById('kb-owner-meta');
+  const visibilitySelect = document.getElementById('kb-visibility');
+  const groupSelect = document.getElementById('kb-share-group');
+
+  if (!selectedKBData) {
+    if (updateBtn) updateBtn.disabled = true;
+    if (proposalBtn) proposalBtn.style.display = 'none';
+    if (deleteBtn) deleteBtn.disabled = true;
+    if (ownerMeta) ownerMeta.textContent = '';
+    return;
+  }
+  const isOwner = !!(me && selectedKBData.owner_id === me.id);
+  const isSharedFromOther = !isOwner && selectedKBData.owner_username;
+  if (updateBtn) updateBtn.disabled = !isOwner;
+  if (deleteBtn) deleteBtn.disabled = !isOwner;
+  if (proposalBtn) {
+    proposalBtn.style.display = isOwner ? 'none' : 'inline-flex';
+    proposalBtn.disabled = !isSharedFromOther;
+  }
+  if (visibilitySelect) visibilitySelect.disabled = !isOwner;
+  if (groupSelect) groupSelect.disabled = !isOwner || (selectedKBData.visibility || 'private') === 'private';
+  if (ownerMeta) {
+    if (isOwner) {
+      ownerMeta.textContent = t('kb_owner_meta_owned');
+    } else if (selectedKBData.owner_username) {
+      ownerMeta.textContent = `${t('kb_owner_meta_shared')} ${selectedKBData.owner_username}. ${t('kb_owner_meta_proposal')}`;
+    } else {
+      ownerMeta.textContent = '';
+    }
+  }
 }
 function collectPayload() {
   return {
@@ -3866,12 +4312,19 @@ async function loadMyGroups() {
   myGroups = await api('/api/groups/mine');
   renderGroupSelect();
 }
+async function loadProposalLists() {
+  proposalInbox = await api('/api/kb/proposals/inbox');
+  submittedProposals = await api('/api/kb/proposals/submitted');
+  renderProposalLists();
+}
 async function changeKBKey() {
   const key = document.getElementById('kb-key-select').value;
   renderKBList();
   if (!key) {
     kbVersions = [];
     renderVersionSelect();
+    selectedKBData = null;
+    syncKBActionState();
     return;
   }
   kbVersions = await api(`/api/kb/${encodeURIComponent(key)}/versions`);
@@ -3911,12 +4364,78 @@ async function updateVersion() {
     const payload = collectPayload();
     await api(`/api/kb/${encodeURIComponent(key)}/${version}`, {method:'PUT', body:JSON.stringify(payload)});
     await refreshKBList();
+    await loadProposalLists();
+    await loadSelectedVersion();
     setMsg(t('update_ok'));
   } catch (e) {
     const msg = e instanceof SyntaxError ? t('invalid_json') : e.message;
     setMsg(`${t('load_failed')}: ${msg}`, true);
   }
 }
+
+async function submitProposal() {
+  try {
+    const key = document.getElementById('kb-key-select').value;
+    const version = document.getElementById('kb-version-select-page').value;
+    if (!key || !version) throw new Error(t('required_key'));
+    const payload = collectPayload();
+    await api(`/api/kb/${encodeURIComponent(key)}/${version}/proposals`, {method:'POST', body:JSON.stringify(payload)});
+    await loadProposalLists();
+    setMsg(t('kb_proposal_success'));
+  } catch (e) {
+    const msg = e instanceof SyntaxError ? t('invalid_json') : e.message;
+    setMsg(`${t('kb_proposal_failed')}: ${msg}`, true);
+  }
+}
+
+async function copyVersion() {
+  try {
+    const key = document.getElementById('kb-key-select').value;
+    const version = document.getElementById('kb-version-select-page').value;
+    if (!key || !version) throw new Error(t('required_key'));
+    const targetKeyRaw = prompt(t('kb_copy_key_prompt'));
+    if (targetKeyRaw === null) return;
+    const targetKey = targetKeyRaw.trim();
+    if (!targetKey) throw new Error(t('required_key'));
+    const defaultName = document.getElementById('kb-name').value.trim() || targetKey;
+    const nameRaw = prompt(t('kb_copy_name_prompt'), `${defaultName} Copy`);
+    if (nameRaw === null) return;
+    const payload = {
+      target_kb_key: targetKey,
+      kb_name: nameRaw.trim() || `${defaultName} Copy`,
+      visibility: document.getElementById('kb-visibility').value,
+      share_group_id: document.getElementById('kb-share-group').value ? Number(document.getElementById('kb-share-group').value) : null,
+    };
+    const data = await api(`/api/kb/${encodeURIComponent(key)}/${version}/copy`, {method:'POST', body:JSON.stringify(payload)});
+    await refreshKBList();
+    document.getElementById('kb-key-select').value = data.kb_key;
+    await changeKBKey();
+    document.getElementById('kb-version-select-page').value = String(data.version);
+    await loadSelectedVersion();
+    setMsg(t('kb_copy_success'));
+  } catch (e) {
+    setMsg(`${t('kb_copy_failed')}: ${e.message}`, true);
+  }
+}
+
+async function reviewProposal(proposalId, action) {
+  try {
+    const note = prompt(t('kb_review_note_prompt'), '') || '';
+    await api(`/api/kb/proposals/${proposalId}/review`, {
+      method:'POST',
+      body:JSON.stringify({action, review_note: note.trim() || null})
+    });
+    await refreshKBList();
+    await loadProposalLists();
+    if (selectedKBData) {
+      await changeKBKey();
+    }
+    setMsg(action === 'approve' ? t('proposal_status_approved') : t('proposal_status_rejected'));
+  } catch (e) {
+    setMsg(`${t('load_failed')}: ${e.message}`, true);
+  }
+}
+
 async function deleteVersion() {
   try {
     const key = document.getElementById('kb-key-select').value;
@@ -3925,8 +4444,11 @@ async function deleteVersion() {
     if (!confirm(t('delete_confirm'))) return;
     await api(`/api/kb/${encodeURIComponent(key)}/${version}`, {method:'DELETE'});
     await refreshKBList();
+    await loadProposalLists();
     kbVersions = [];
     renderVersionSelect();
+    selectedKBData = null;
+    syncKBActionState();
     setMsg(t('delete_ok'));
   } catch (e) {
     setMsg(`${t('load_failed')}: ${e.message}`, true);
@@ -3942,6 +4464,13 @@ function backToApp() { location.href = '/app'; }
     me = await api('/api/me');
     await loadMyGroups();
     await refreshKBList();
+    if (kbList.length) {
+      document.getElementById('kb-key-select').value = kbList[0].kb_key;
+      await changeKBKey();
+    } else {
+      syncKBActionState();
+    }
+    await loadProposalLists();
   } catch (_) {
     location.href = '/';
   }
@@ -4009,62 +4538,62 @@ GROUPS_HTML = """
 <body>
   <div class="wrap">
     <div class="top">
-      <h2 data-i18n="title">组管理</h2>
+      <h2 data-i18n="title">Group Management</h2>
       <div class="toolbar">
-        <button onclick="backToApp()" data-i18n="back">返回聊天</button>
-        <button onclick="logout()" data-i18n="logout">退出</button>
+        <button onclick="backToApp()" data-i18n="back">Back to Chat</button>
+        <button onclick="logout()" data-i18n="logout">Log Out</button>
       </div>
     </div>
 
     <div class="layout">
       <div class="card">
-        <h3 data-i18n="create_group">创建组</h3>
+        <h3 data-i18n="create_group">Create Group</h3>
         <div class="row">
-          <input id="new-group-name" data-i18n-placeholder="group_name" placeholder="组名称" />
+          <input id="new-group-name" data-i18n-placeholder="group_name" placeholder="Group name" />
           <select id="new-group-type">
-            <option value="company" data-i18n="company_group">公司组</option>
-            <option value="task" data-i18n="task_group">任务小组</option>
+            <option value="company" data-i18n="company_group">Company Group</option>
+            <option value="task" data-i18n="task_group">Task Group</option>
           </select>
-          <button onclick="createGroup()" data-i18n="create">创建</button>
+          <button onclick="createGroup()" data-i18n="create">Create</button>
         </div>
         <div id="create-msg" class="small"></div>
 
-        <h3 style="margin-top:14px" data-i18n="my_groups">我的组</h3>
+        <h3 style="margin-top:14px" data-i18n="my_groups">My Groups</h3>
         <div id="my-groups" class="list"></div>
       </div>
 
       <div class="card">
-        <h3 data-i18n="all_groups">可加入的组</h3>
+        <h3 data-i18n="all_groups">Discover Groups</h3>
         <div id="all-groups" class="list"></div>
-        <h3 style="margin-top:14px" data-i18n="invites">我的邀请</h3>
+        <h3 style="margin-top:14px" data-i18n="invites">My Invitations</h3>
         <div id="invites" class="list"></div>
       </div>
 
       <div class="card card-span-2">
         <div class="header-row">
-          <h3 data-i18n="members">组成员</h3>
+          <h3 data-i18n="members">Members</h3>
           <select id="manage-group-select" onchange="changeManageGroup()"></select>
         </div>
         <div id="manage-groups" class="manage-groups">
           <div class="group-panel">
             <div class="panel-sections">
               <div class="section-block">
-                <div class="section-title" data-i18n="members">组成员</div>
+                <div class="section-title" data-i18n="members">Members</div>
                 <div id="members" class="section-list"></div>
               </div>
               <div class="section-block">
-                <div class="section-title" data-i18n="requests">待审批请求</div>
+                <div class="section-title" data-i18n="requests">Pending Requests</div>
                 <div id="requests" class="section-list"></div>
               </div>
               <div class="section-block">
-                <div class="section-title" data-i18n="invite">邀请</div>
+                <div class="section-title" data-i18n="invite">Invite</div>
                 <div class="row">
-                  <input id="invite-username" data-i18n-placeholder="invite_user" placeholder="邀请用户名" />
-                  <button id="invite-btn" onclick="inviteUser()" data-i18n="invite">邀请</button>
+                  <input id="invite-username" data-i18n-placeholder="invite_user" placeholder="Username to invite" />
+                  <button id="invite-btn" onclick="inviteUser()" data-i18n="invite">Invite</button>
                 </div>
                 <div class="row">
-                  <input id="transfer-user-id" data-i18n-placeholder="transfer_user_id" placeholder="新管理员 user_id" />
-                  <button id="transfer-btn" onclick="transferAdmin()" data-i18n="transfer_admin">转移管理员</button>
+                  <input id="transfer-user-id" data-i18n-placeholder="transfer_user_id" placeholder="New admin user_id" />
+                  <button id="transfer-btn" onclick="transferAdmin()" data-i18n="transfer_admin">Transfer Admin</button>
                 </div>
                 <div id="manage-msg" class="small"></div>
               </div>
@@ -4170,6 +4699,7 @@ const I18N = {
     member_removed: 'Member removed.'
   }
 };
+I18N.zh = I18N.en;
 
 let currentLang = 'en';
 let me = null;
@@ -4795,39 +5325,39 @@ ADMIN_HTML = """
 <body>
   <div class="wrap">
     <div class="top">
-      <h2 data-i18n="title">用户管理</h2>
+      <h2 data-i18n="title">User Management</h2>
       <div class="toolbar">
-        <button onclick="back()" data-i18n="back">返回聊天</button>
-        <button onclick="logout()" data-i18n="logout">退出</button>
+        <button onclick="back()" data-i18n="back">Back to Chat</button>
+        <button onclick="logout()" data-i18n="logout">Log Out</button>
       </div>
     </div>
 
     <div class="card">
-      <h3 data-i18n="create_user">创建用户</h3>
+      <h3 data-i18n="create_user">Create User</h3>
       <div class="create-form">
-        <input id="new-name" data-i18n-placeholder="username" placeholder="用户名" />
-        <input id="new-pass" data-i18n-placeholder="password" placeholder="密码" type="password" />
+        <input id="new-name" data-i18n-placeholder="username" placeholder="Username" />
+        <input id="new-pass" data-i18n-placeholder="password" placeholder="Password" type="password" />
         <select id="new-admin">
-          <option value="false" data-i18n="normal_user">普通用户</option>
-          <option value="true" data-i18n="admin_user">管理员</option>
+          <option value="false" data-i18n="normal_user">Standard User</option>
+          <option value="true" data-i18n="admin_user">Admin User</option>
         </select>
-        <button onclick="createUser()" data-i18n="create">创建</button>
+        <button onclick="createUser()" data-i18n="create">Create</button>
       </div>
       <div class="small" id="create-msg"></div>
     </div>
 
     <div class="card">
-      <h3 data-i18n="user_list">用户列表</h3>
+      <h3 data-i18n="user_list">User List</h3>
       <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>ID</th>
-              <th data-i18n="th_username">用户名</th>
-              <th data-i18n="th_role">角色</th>
-              <th data-i18n="th_status">状态</th>
-              <th data-i18n="th_created_at">创建时间</th>
-              <th data-i18n="th_action">操作</th>
+              <th data-i18n="th_username">Username</th>
+              <th data-i18n="th_role">Role</th>
+              <th data-i18n="th_status">Status</th>
+              <th data-i18n="th_created_at">Created At</th>
+              <th data-i18n="th_action">Action</th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>
@@ -4899,6 +5429,7 @@ const I18N = {
     reset_ok: 'Password reset successfully'
   }
 };
+I18N.zh = I18N.en;
 
 let currentLang = 'en';
 let csrfToken = '';

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import sqlite3
 import sys
@@ -15,11 +16,26 @@ SRC_DIR = ROOT_DIR / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from main import invoke  # noqa: E402
+
+def _load_runtime_invoke():
+    module_path = SRC_DIR / "main.py"
+    spec = importlib.util.spec_from_file_location("novared_sample_refresh_main", module_path)
+    if spec is None or spec.loader is None:
+        raise RuntimeError(f"Unable to load runtime module from {module_path}")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    invoke_fn = getattr(module, "invoke", None)
+    if not callable(invoke_fn):
+        raise RuntimeError("Runtime module does not expose invoke()")
+    return invoke_fn
+
+
+invoke = _load_runtime_invoke()
 
 
 SAMPLE_CHAT_CONFIGS: dict[str, dict[str, Any]] = {
     "Sample Marketing Chat": {
+        "prompt": "Create a launch-ready marketing package for a B2B analytics platform aimed at operations leaders.",
         "channel": "email",
         "channels": ["email", "linkedin"],
         "product": "B2B analytics platform",
@@ -35,9 +51,17 @@ SAMPLE_CHAT_CONFIGS: dict[str, dict[str, Any]] = {
         ),
     },
     "Sample General Chat": {
-        "thinking_depth": "low",
+        "prompt": (
+            "I run a weekly marketing leadership sync for a lean US SaaS team covering demand gen, lifecycle, "
+            "content, and product marketing. Give me a practical 45-minute agenda that keeps the meeting "
+            "decision-oriented, includes timing and owners, and show a simple scorecard we can reuse every week."
+        ),
+        "thinking_depth": "medium",
         "ui_language": "en",
-        "extra_requirements": "Answer as a practical marketing collaborator. Keep the structure crisp and useful.",
+        "extra_requirements": (
+            "Answer as a practical marketing operator. Include a reusable agenda, an async pre-read, a simple scorecard "
+            "template, and facilitator notes. Keep the tone crisp, executive, and directly usable."
+        ),
     },
 }
 
@@ -110,6 +134,49 @@ def _build_brand_kb_context(conn: sqlite3.Connection, kb_key: str | None, kb_ver
     return "\n".join(parts)
 
 
+def _condense_history_text(value: Any) -> str:
+    return " ".join(str(value or "").split()).strip()
+
+
+def _format_output_sections_for_history(output_sections: Any) -> str:
+    label_map = {
+        "brief": "Brief",
+        "plan": "Plan",
+        "generator": "Marketing Content",
+        "evaluation": "Evaluator",
+    }
+    values: list[str] = []
+    if isinstance(output_sections, list):
+        for item in output_sections:
+            key = str(item or "").strip().lower()
+            if not key:
+                continue
+            values.append(label_map.get(key, key.replace("_", " ").title()))
+    return ", ".join(values)
+
+
+def _format_sample_user_message(title: str, config: dict[str, Any], fallback_prompt: str) -> str:
+    if title != "Sample Marketing Chat":
+        return fallback_prompt
+
+    sections = [
+        ("Prompt", _condense_history_text(config.get("prompt") or fallback_prompt)),
+        ("Channels", ", ".join([str(item).strip() for item in config.get("channels", []) if str(item).strip()])),
+        ("Product", _condense_history_text(config.get("product"))),
+        ("Audience", _condense_history_text(config.get("audience"))),
+        ("Objective", _condense_history_text(config.get("objective"))),
+        ("Brand Voice", _condense_history_text(config.get("brand_voice"))),
+        ("Extra Requirements", _condense_history_text(config.get("extra_requirements"))),
+        ("Output Sections", _format_output_sections_for_history(config.get("output_sections"))),
+    ]
+    lines = ["## Marketing Request", ""]
+    for label, value in sections:
+        if not value:
+            continue
+        lines.extend([f"**{label}**", value, ""])
+    return "\n".join(lines).strip()
+
+
 def _load_sample_row(conn: sqlite3.Connection, title: str) -> sqlite3.Row:
     row = conn.execute(
         """
@@ -150,8 +217,9 @@ def _generate_output(conn: sqlite3.Connection, row: sqlite3.Row, config: dict[st
         "include_trace": False,
         "extra_requirements": "\n\n".join(extra_parts) if extra_parts else None,
     }
+    prompt = str(config.get("prompt") or row["user_content"]).strip()
     payload = {
-        "prompt": row["user_content"],
+        "prompt": prompt,
         "tool_args": tool_args,
     }
     response = invoke(payload)
@@ -167,7 +235,14 @@ def _generate_output(conn: sqlite3.Connection, row: sqlite3.Row, config: dict[st
     return result
 
 
-def _rewrite_conversation(conn: sqlite3.Connection, conversation_id: int, assistant_text: str, model_id: str) -> None:
+def _rewrite_conversation(
+    conn: sqlite3.Connection,
+    conversation_id: int,
+    assistant_text: str,
+    model_id: str,
+    *,
+    user_text: str | None = None,
+) -> None:
     now = now_utc_iso()
     user_rows = conn.execute(
         "SELECT id FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY id ASC",
@@ -187,6 +262,12 @@ def _rewrite_conversation(conn: sqlite3.Connection, conversation_id: int, assist
 
     conn.execute("DELETE FROM orchestrator_runs WHERE conversation_id = ?", (conversation_id,))
     conn.execute("DELETE FROM conversation_memories WHERE conversation_id = ?", (conversation_id,))
+
+    if user_text is not None:
+        conn.execute(
+            "UPDATE messages SET content = ?, created_at = ? WHERE id = ?",
+            (user_text, now, primary_user_id),
+        )
 
     if extra_user_ids:
         placeholders = ",".join(["?"] * len(extra_user_ids))
@@ -224,7 +305,14 @@ def main() -> int:
         for title, config in SAMPLE_CHAT_CONFIGS.items():
             row = _load_sample_row(conn, title)
             assistant_text = _generate_output(conn, row, config)
-            _rewrite_conversation(conn, int(row["id"]), assistant_text, str(row["model_id"]))
+            user_text = _format_sample_user_message(title, config, str(config.get("prompt") or row["user_content"]))
+            _rewrite_conversation(
+                conn,
+                int(row["id"]),
+                assistant_text,
+                str(row["model_id"]),
+                user_text=user_text,
+            )
             print(f"[updated] {title}")
             print(assistant_text[:400].strip())
             print("---")

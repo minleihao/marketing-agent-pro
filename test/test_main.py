@@ -9,6 +9,11 @@ sys.path.insert(0, str(Path(__file__).parent.parent / "src"))
 import main  # noqa: E402
 
 
+def test_cleanup_user_facing_text_rewrites_internal_placeholder_and_plain_fence():
+    raw = "```markdown\nLaunch update for _CODE0__.\n```"
+    assert main._cleanup_user_facing_text(raw) == "Launch update for [Confirm required detail]."
+
+
 def test_invoke_with_structured_context_returns_result(monkeypatch):
     captured = {}
 
@@ -52,6 +57,17 @@ def test_invoke_without_structured_context_uses_general_prompt(monkeypatch):
     assert result == {"result": "general answer"}
     assert "The user is asking for help related to marketing." in captured["prompt"]
     assert "Assume the product and campaign are primarily designed for US-centered customers." in captured["prompt"]
+
+
+def test_invoke_applies_output_cleanup(monkeypatch):
+    def fake_agent(_prompt: str):
+        return SimpleNamespace(message="```text\nAnswer for _CODE1__\n```")
+
+    monkeypatch.setattr(main, "_get_agent", lambda _model_id: fake_agent)
+
+    result = main.invoke({"prompt": "help me with positioning"})
+
+    assert result == {"result": "Answer for [Confirm required detail]"}
 
 
 def test_invoke_stream_chat_emits_deltas(monkeypatch):
