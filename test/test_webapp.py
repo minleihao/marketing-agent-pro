@@ -124,6 +124,48 @@ def test_app_page_exposes_supported_upload_types(webapp_module):
         assert 'accept=".txt,.md,.csv,.json,.log,.py,.html,.xml,.yaml,.yml,.pdf,.docx"' in res.text
 
 
+def test_pages_expose_status_banners(webapp_module):
+    with TestClient(webapp_module.app) as client:
+        _register(client, "status_banner_user")
+
+        auth_res = client.get("/")
+        assert auth_res.status_code == 200, auth_res.text
+        assert 'data-i18n="workspace_status"' in auth_res.text
+        assert "dismissBanner('auth-status-banner')" in auth_res.text
+        assert 'data-i18n="show_tips_again"' in auth_res.text
+
+        app_res = client.get("/app")
+        assert app_res.status_code == 200, app_res.text
+        assert 'id="conversation-status-banner"' in app_res.text
+        assert 'data-i18n="app_status_empty"' in app_res.text
+        assert "dismissBanner('conversation-status-banner')" in app_res.text
+        assert 'onclick="showTipsAgain()"' in app_res.text
+
+        kb_res = client.get("/kb")
+        assert kb_res.status_code == 200, kb_res.text
+        assert 'id="kb-status-banner"' in kb_res.text
+        assert 'data-i18n="kb_status_empty"' in kb_res.text
+        assert "dismissBanner('kb-status-banner')" in kb_res.text
+        assert 'onclick="showTipsAgain()"' in kb_res.text
+
+        groups_res = client.get("/groups")
+        assert groups_res.status_code == 200, groups_res.text
+        assert 'id="groups-page-banner"' in groups_res.text
+        assert 'id="group-status-banner"' in groups_res.text
+        assert 'data-i18n="group_status_empty"' in groups_res.text
+        assert "dismissBanner('groups-page-banner')" in groups_res.text
+        assert "dismissBanner('group-status-banner')" in groups_res.text
+        assert 'onclick="showTipsAgain()"' in groups_res.text
+
+        client.post("/logout")
+        _login_admin(client)
+        admin_res = client.get("/admin")
+        assert admin_res.status_code == 200, admin_res.text
+        assert 'data-i18n="admin_status_banner"' in admin_res.text
+        assert "dismissBanner('admin-status-banner')" in admin_res.text
+        assert 'onclick="showTipsAgain()"' in admin_res.text
+
+
 def test_upload_text_document_and_list_it(webapp_module):
     with TestClient(webapp_module.app) as client:
         headers = _register(client, "doc_upload_user")

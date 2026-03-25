@@ -16,6 +16,36 @@ AUTH_HTML = """
     .lang button { width:auto; padding:7px 10px; border:1px solid var(--line); background:#fff; color:var(--txt); border-radius:999px; transition:.2s ease; }
     .lang button.active { background:var(--accent); color:#fff; border-color:var(--accent); }
     .wrap { width:min(940px,94vw); display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+    .status-banner {
+      grid-column:1 / -1;
+      background:rgba(255,255,255,.88);
+      border:1px solid var(--line);
+      border-radius:16px;
+      padding:14px 44px 14px 16px;
+      color:#21436d;
+      box-shadow:0 14px 30px rgba(18,30,58,.08);
+      line-height:1.45;
+      position:relative;
+    }
+    .status-banner strong { color:var(--txt); }
+    .status-banner.hidden-banner { display:none; }
+    .status-banner-close {
+      position:absolute;
+      top:8px;
+      right:8px;
+      width:26px;
+      height:26px;
+      padding:0;
+      border:0;
+      border-radius:999px;
+      background:transparent;
+      color:inherit;
+      font-size:18px;
+      line-height:1;
+      box-shadow:none;
+      opacity:.72;
+    }
+    .status-banner-close:hover { transform:none; box-shadow:none; opacity:1; background:rgba(21,101,216,.08); }
     .card { background:linear-gradient(180deg,#ffffff,#fdfefe); border:1px solid var(--line); border-radius:16px; padding:22px; box-shadow:0 20px 45px rgba(18,30,58,.10); backdrop-filter: blur(2px); }
     h2 { margin:0 0 10px; font-weight:800; letter-spacing:.1px; }
     p { color:var(--muted); margin:0 0 16px; font-size:14px; }
@@ -28,6 +58,12 @@ AUTH_HTML = """
     .group-head { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; }
     .group-label { font-size:12px; color:var(--muted); margin:0 0 5px; }
     .group-help { font-size:12px; color:var(--muted); margin:0; }
+    .status-actions {
+      grid-column:1 / -1;
+      display:flex;
+      justify-content:flex-end;
+      margin-top:-6px;
+    }
     .inline-btn {
       width:auto;
       border:1px solid var(--line);
@@ -46,6 +82,13 @@ AUTH_HTML = """
 </head>
 <body>
   <div class="wrap">
+    <div class="status-banner dismissible" id="auth-status-banner">
+      <button type="button" class="status-banner-close" onclick="dismissBanner('auth-status-banner')" aria-label="Close">×</button>
+      <div class="status-banner-content" data-i18n="workspace_status"><strong>Shared workspace rules:</strong> Every new account joins General Group automatically, receives the default shared sample chats and Knowledge Bases, and can request additional groups for admin approval.</div>
+    </div>
+    <div class="status-actions">
+      <button type="button" class="inline-btn" onclick="showTipsAgain()" data-i18n="show_tips_again">Tips</button>
+    </div>
     <div class="card">
       <h2 data-i18n="login_title">Sign In</h2>
       <p data-i18n="login_subtitle">Access your marketing agent workspace.</p>
@@ -89,6 +132,8 @@ const I18N = {
     task_groups_label: '任务小组（可多选）',
     company_groups_label: '公司组（可多选）',
     refresh_groups: '刷新组列表',
+    workspace_status: 'Shared workspace rules: Every new account joins General Group automatically, receives the default shared sample chats and Knowledge Bases, and can request additional groups for admin approval.',
+    show_tips_again: 'Tips',
     register_group_hint: '提交后会创建入组申请，需组管理员批准。',
     no_task_groups: '暂无可选任务组',
     no_company_groups: '暂无可选公司组',
@@ -114,6 +159,8 @@ const I18N = {
     task_groups_label: 'Task Groups (multi-select)',
     company_groups_label: 'Company Groups (multi-select)',
     refresh_groups: 'Refresh Groups',
+    workspace_status: 'Shared workspace rules: Every new account joins General Group automatically, receives the default shared sample chats and Knowledge Bases, and can request additional groups for admin approval.',
+    show_tips_again: 'Tips',
     register_group_hint: 'Registration will create join requests that require group admin approval.',
     no_task_groups: 'No task groups available',
     no_company_groups: 'No company groups available',
@@ -174,12 +221,37 @@ function applyI18n() {
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
   renderPublicGroups();
+  syncBannerVisibility('auth-status-banner');
 }
 
 function setLang(lang) {
   currentLang = 'en';
   localStorage.setItem('nova_lang', currentLang);
   applyI18n();
+}
+
+function bannerStorageKey(id) {
+  return `novared_banner_dismissed_${id}`;
+}
+
+function syncBannerVisibility(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem(bannerStorageKey(id)) === '1'; } catch (_) {}
+  el.classList.toggle('hidden-banner', dismissed);
+}
+
+function dismissBanner(id) {
+  try { localStorage.setItem(bannerStorageKey(id), '1'); } catch (_) {}
+  syncBannerVisibility(id);
+}
+
+function showTipsAgain() {
+  for (const id of ['auth-status-banner', 'conversation-status-banner', 'kb-status-banner', 'groups-page-banner', 'group-status-banner', 'admin-status-banner']) {
+    try { localStorage.removeItem(bannerStorageKey(id)); } catch (_) {}
+  }
+  syncBannerVisibility('auth-status-banner');
 }
 
 async function login() {
@@ -574,6 +646,60 @@ APP_HTML = """
     .head-actions .btn {
       padding:5px 7px;
       font-size:11px;
+    }
+    .status-banner {
+      border-bottom:1px solid var(--line);
+      padding:8px 38px 8px 10px;
+      display:flex;
+      flex-direction:column;
+      gap:5px;
+      font-size:12px;
+      line-height:1.5;
+      background:rgba(255,255,255,.42);
+      position:relative;
+    }
+    .status-banner.hidden-banner { display:none; }
+    .status-banner.info {
+      background:rgba(244,249,255,.78);
+      color:#16365f;
+    }
+    .status-banner.warn {
+      background:rgba(255,247,233,.84);
+      color:#744400;
+    }
+    .status-banner.ok {
+      background:rgba(242,252,248,.82);
+      color:#0f6a55;
+    }
+    .status-line strong {
+      display:inline-block;
+      min-width:110px;
+      font-family:"IBM Plex Mono",ui-monospace,monospace;
+      font-size:11px;
+      text-transform:uppercase;
+      letter-spacing:.2px;
+    }
+    .status-banner-close {
+      position:absolute;
+      top:7px;
+      right:8px;
+      width:24px;
+      height:24px;
+      padding:0;
+      border:0;
+      border-radius:999px;
+      background:transparent;
+      color:inherit;
+      font-size:17px;
+      line-height:1;
+      box-shadow:none;
+      opacity:.72;
+    }
+    .status-banner-close:hover {
+      transform:none;
+      box-shadow:none;
+      opacity:1;
+      background:rgba(21,101,216,.08);
     }
     .messages {
       padding:12px;
@@ -1085,6 +1211,7 @@ APP_HTML = """
         <button class="btn" onclick="gotoGroups()" data-i18n="group_mgmt">Group Management</button>
         <button class="btn" onclick="changePassword()" data-i18n="change_password">Change Password</button>
         <button class="btn" onclick="gotoAdmin()" id="admin-btn" style="display:none" data-i18n="user_mgmt">User Management</button>
+        <button class="btn" onclick="showTipsAgain()" data-i18n="show_tips_again">Tips</button>
         <button class="btn" onclick="logout()" data-i18n="logout">Log Out</button>
       </div>
     </div>
@@ -1153,6 +1280,10 @@ APP_HTML = """
               <button class="btn" onclick="deleteConversation()" data-i18n="delete_chat">Delete</button>
             </div>
           </div>
+        </div>
+        <div class="status-banner info dismissible" id="conversation-status-banner">
+          <button type="button" class="status-banner-close" onclick="dismissBanner('conversation-status-banner')" aria-label="Close">×</button>
+          <div class="status-banner-content" id="conversation-status-banner-content" data-i18n="app_status_empty">Select a conversation to see sharing, Knowledge Base, and file status.</div>
         </div>
 
         <div class="messages" id="messages"></div>
@@ -1330,6 +1461,23 @@ const I18N = {
     kb_selected_label: 'Active Knowledge Bases',
     kb_selected_empty: 'No Knowledge Base attached to this chat yet.',
     kb_add_failed: 'Failed to attach Knowledge Base',
+    status_section_chat: 'Conversation',
+    status_section_kb: 'Knowledge Base',
+    status_section_files: 'Files',
+    app_status_empty: 'Select a conversation to see sharing, Knowledge Base, and file status.',
+    app_status_private_owner: 'Private chat. Only you can view and edit this conversation.',
+    app_status_private_viewer: 'Private chat owned by another user. You can view it, but only the owner can edit sharing settings.',
+    app_status_shared_owner_prefix: 'Shared chat in',
+    app_status_shared_viewer_prefix: 'Shared chat from',
+    app_status_shared_members: 'Approved group members can access it.',
+    app_status_shared_viewer_suffix: 'You can continue this chat, but only the owner can change sharing settings.',
+    app_status_kb_none: 'No Knowledge Base attached.',
+    app_status_kb_count_singular: 'Knowledge Base attached.',
+    app_status_kb_count_plural: 'Knowledge Bases attached.',
+    app_status_kb_shared_readonly: 'Shared Knowledge Base content is read-only here. To change it, open Knowledge Base Management and submit an update proposal for owner approval.',
+    app_status_docs_none: 'No files attached.',
+    app_status_docs_count_singular: 'file attached.',
+    app_status_docs_count_plural: 'files attached.',
     kb_copy: 'Copy Knowledge Base',
     kb_copy_success: 'Knowledge Base copied',
     kb_copy_failed: 'Failed to copy Knowledge Base',
@@ -1348,6 +1496,7 @@ const I18N = {
     kb_mgmt: 'Knowledge Base 管理',
     group_mgmt: '组管理',
     change_password: '修改密码',
+    show_tips_again: 'Tips',
     force_change_password: '为了安全，请先修改默认密码。',
     old_password_prompt: '请输入当前密码',
     new_password_prompt: '请输入新密码（至少8位）',
@@ -1482,6 +1631,23 @@ const I18N = {
     kb_selected_label: 'Active Knowledge Bases',
     kb_selected_empty: 'No Knowledge Base attached to this chat yet.',
     kb_add_failed: 'Failed to attach Knowledge Base',
+    status_section_chat: 'Conversation',
+    status_section_kb: 'Knowledge Base',
+    status_section_files: 'Files',
+    app_status_empty: 'Select a conversation to see sharing, Knowledge Base, and file status.',
+    app_status_private_owner: 'Private chat. Only you can view and edit this conversation.',
+    app_status_private_viewer: 'Private chat owned by another user. You can view it, but only the owner can edit sharing settings.',
+    app_status_shared_owner_prefix: 'Shared chat in',
+    app_status_shared_viewer_prefix: 'Shared chat from',
+    app_status_shared_members: 'Approved group members can access it.',
+    app_status_shared_viewer_suffix: 'You can continue this chat, but only the owner can change sharing settings.',
+    app_status_kb_none: 'No Knowledge Base attached.',
+    app_status_kb_count_singular: 'Knowledge Base attached.',
+    app_status_kb_count_plural: 'Knowledge Bases attached.',
+    app_status_kb_shared_readonly: 'Shared Knowledge Base content is read-only here. To change it, open Knowledge Base Management and submit an update proposal for owner approval.',
+    app_status_docs_none: 'No files attached.',
+    app_status_docs_count_singular: 'file attached.',
+    app_status_docs_count_plural: 'files attached.',
     kb_copy: 'Copy Knowledge Base',
     kb_copy_success: 'Knowledge Base copied',
     kb_copy_failed: 'Failed to copy Knowledge Base',
@@ -1500,6 +1666,7 @@ const I18N = {
     kb_mgmt: 'Knowledge Base Management',
     group_mgmt: 'Group Management',
     change_password: 'Change Password',
+    show_tips_again: 'Tips',
     force_change_password: 'For security, please change your default password first.',
     old_password_prompt: 'Enter current password',
     new_password_prompt: 'Enter new password (at least 8 characters)',
@@ -1834,6 +2001,31 @@ function applyI18n() {
   syncSidebarToggleButton();
   applySidebarLayout();
   renderTracePanel();
+  renderConversationStatusBanner();
+}
+
+function bannerStorageKey(id) {
+  return `novared_banner_dismissed_${id}`;
+}
+
+function syncBannerVisibility(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem(bannerStorageKey(id)) === '1'; } catch (_) {}
+  el.classList.toggle('hidden-banner', dismissed);
+}
+
+function dismissBanner(id) {
+  try { localStorage.setItem(bannerStorageKey(id), '1'); } catch (_) {}
+  syncBannerVisibility(id);
+}
+
+function showTipsAgain() {
+  for (const id of ['auth-status-banner', 'conversation-status-banner', 'kb-status-banner', 'groups-page-banner', 'group-status-banner', 'admin-status-banner']) {
+    try { localStorage.removeItem(bannerStorageKey(id)); } catch (_) {}
+  }
+  renderConversationStatusBanner();
 }
 
 function syncTaskModeUI() {
@@ -2347,6 +2539,59 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+function renderConversationStatusBanner() {
+  const box = document.getElementById('conversation-status-banner');
+  const content = document.getElementById('conversation-status-banner-content');
+  if (!box || !content) return;
+  const active = currentConversation();
+  if (!activeConversationId || !active) {
+    box.className = 'status-banner info';
+    content.textContent = t('app_status_empty');
+    syncBannerVisibility('conversation-status-banner');
+    return;
+  }
+
+  const isOwner = !!(me && active.user_id === me.id);
+  const lines = [];
+  let tone = 'info';
+
+  if ((active.visibility || 'private') === 'private') {
+    lines.push(`<div class="status-line"><strong>${escapeHtml(t('status_section_chat'))}</strong>${escapeHtml(isOwner ? t('app_status_private_owner') : t('app_status_private_viewer'))}</div>`);
+  } else {
+    const groupName = active.share_group_name || 'shared group';
+    if (isOwner) {
+      lines.push(`<div class="status-line"><strong>${escapeHtml(t('status_section_chat'))}</strong>${escapeHtml(t('app_status_shared_owner_prefix'))} ${escapeHtml(groupName)}. ${escapeHtml(t('app_status_shared_members'))}</div>`);
+    } else {
+      tone = 'warn';
+      lines.push(`<div class="status-line"><strong>${escapeHtml(t('status_section_chat'))}</strong>${escapeHtml(t('app_status_shared_viewer_prefix'))} ${escapeHtml(active.owner_username || 'another user')} in ${escapeHtml(groupName)}. ${escapeHtml(t('app_status_shared_viewer_suffix'))}</div>`);
+    }
+  }
+
+  const bindings = Array.isArray(active.kb_bindings) ? active.kb_bindings : [];
+  const sharedBindings = bindings.filter((binding) => me && binding.owner_username && binding.owner_username !== me.username);
+  if (!bindings.length) {
+    lines.push(`<div class="status-line"><strong>${escapeHtml(t('status_section_kb'))}</strong>${escapeHtml(t('app_status_kb_none'))}</div>`);
+  } else {
+    const kbCountLabel = bindings.length === 1 ? t('app_status_kb_count_singular') : t('app_status_kb_count_plural');
+    let text = `${bindings.length} ${kbCountLabel}`;
+    if (sharedBindings.length) {
+      tone = 'warn';
+      text += ` ${t('app_status_kb_shared_readonly')}`;
+    }
+    lines.push(`<div class="status-line"><strong>${escapeHtml(t('status_section_kb'))}</strong>${escapeHtml(text)}</div>`);
+  }
+
+  const fileCount = Array.isArray(activeDocuments) ? activeDocuments.length : 0;
+  const fileText = fileCount
+    ? `${fileCount} ${t(fileCount === 1 ? 'app_status_docs_count_singular' : 'app_status_docs_count_plural')}`
+    : t('app_status_docs_none');
+  lines.push(`<div class="status-line"><strong>${escapeHtml(t('status_section_files'))}</strong>${escapeHtml(fileText)}</div>`);
+
+  box.className = `status-banner ${tone}`;
+  content.innerHTML = lines.join('');
+  syncBannerVisibility('conversation-status-banner');
+}
+
 function safeHref(rawUrl) {
   const candidate = String(rawUrl || '').trim();
   if (/^https?:\/\//i.test(candidate)) return candidate;
@@ -2683,6 +2928,7 @@ function syncConversationVisibilityUI() {
     groupSelect.value = '';
   }
   handleVisibilityModeChange();
+  renderConversationStatusBanner();
 }
 
 function handleVisibilityModeChange() {
@@ -2854,6 +3100,7 @@ async function syncKBSelects() {
     versionSelect.disabled = true;
     suppressKBChange = false;
     renderSelectedKBBindings();
+    renderConversationStatusBanner();
     return;
   }
 
@@ -2878,6 +3125,7 @@ async function syncKBSelects() {
   if (!selectedKey) {
     kbVersions = [];
     renderKBVersionSelect();
+    renderConversationStatusBanner();
     return;
   }
 
@@ -2891,6 +3139,7 @@ async function syncKBSelects() {
     versionSelect.value = String(kbVersions[0].version);
   }
   suppressKBChange = false;
+  renderConversationStatusBanner();
 }
 
 async function updateConversationKB(bindings) {
@@ -2914,6 +3163,7 @@ async function updateConversationKB(bindings) {
       : c
   ));
   renderSelectedKBBindings();
+  renderConversationStatusBanner();
   return data;
 }
 
@@ -3029,6 +3279,7 @@ async function createKbVersion() {
 async function loadDocuments(conversationId) {
   activeDocuments = await api(`/api/conversations/${conversationId}/documents`);
   renderDocuments();
+  renderConversationStatusBanner();
 }
 
 function renderConversations() {
@@ -3224,6 +3475,7 @@ async function createConversation(taskMode='chat') {
   await syncKBSelects();
   syncTaskModeUI();
   syncConversationVisibilityUI();
+  renderConversationStatusBanner();
   closeMobileSidebar();
 }
 
@@ -3242,6 +3494,7 @@ async function openConversation(id) {
   await syncKBSelects();
   syncTaskModeUI();
   syncConversationVisibilityUI();
+  renderConversationStatusBanner();
   closeMobileSidebar();
 }
 
@@ -3304,6 +3557,7 @@ async function deleteConversation() {
     await syncKBSelects();
     syncTaskModeUI();
   }
+  renderConversationStatusBanner();
 }
 
 async function uploadDocument() {
@@ -3727,6 +3981,48 @@ KB_HTML = """
       padding:6px 9px;
       font-size:12px;
     }
+    .status-banner {
+      border:1px solid var(--line);
+      border-radius:12px;
+      padding:10px 38px 10px 10px;
+      margin-bottom:8px;
+      background:rgba(248,252,255,.7);
+      display:flex;
+      flex-direction:column;
+      gap:6px;
+      font-size:12px;
+      line-height:1.55;
+      position:relative;
+    }
+    .status-banner.hidden-banner { display:none; }
+    .status-banner.info { background:rgba(244,249,255,.82); color:#16365f; }
+    .status-banner.warn { background:rgba(255,247,233,.88); color:#744400; border-color:#f2d29d; }
+    .status-banner.ok { background:rgba(242,252,248,.86); color:#0f6a55; border-color:#b8e2d7; }
+    .status-banner .line strong {
+      display:inline-block;
+      min-width:120px;
+      font-family:"IBM Plex Mono",ui-monospace,monospace;
+      text-transform:uppercase;
+      font-size:11px;
+      letter-spacing:.2px;
+    }
+    .status-banner-close {
+      position:absolute;
+      top:7px;
+      right:8px;
+      width:24px;
+      height:24px;
+      padding:0;
+      border:0;
+      border-radius:999px;
+      background:transparent;
+      color:inherit;
+      font-size:17px;
+      line-height:1;
+      box-shadow:none;
+      opacity:.72;
+    }
+    .status-banner-close:hover { transform:none; box-shadow:none; opacity:1; background:rgba(10,103,211,.08); }
     .status-pill {
       display:inline-flex;
       align-items:center;
@@ -3751,6 +4047,7 @@ KB_HTML = """
       border:1px solid #bde9d9;
       padding:7px 10px;
     }
+    .msg.info { color:#16365f; background:rgba(244,249,255,.82); border-color:#cfe0f5; }
     .warn { color:var(--danger); background:rgba(255,246,246,.74); border-color:#f0c9c9; }
     .empty {
       border:1px dashed var(--line-strong);
@@ -3780,6 +4077,7 @@ KB_HTML = """
       <div class="toolbar">
         <div class="top-tabs">
           <button class="tab-btn" onclick="backToApp()" data-i18n="back">Back to Chat</button>
+          <button class="tab-btn" onclick="showTipsAgain()" data-i18n="show_tips_again">Tips</button>
           <button class="tab-btn" onclick="logout()" data-i18n="logout">Log Out</button>
         </div>
       </div>
@@ -3790,6 +4088,10 @@ KB_HTML = """
         <div id="kb-list" class="list"></div>
       </div>
       <div class="card">
+        <div class="status-banner info dismissible" id="kb-status-banner">
+          <button type="button" class="status-banner-close" onclick="dismissBanner('kb-status-banner')" aria-label="Close">×</button>
+          <div class="status-banner-content" id="kb-status-banner-content" data-i18n="kb_status_empty">Select a Knowledge Base version to see ownership, publishing, and approval status.</div>
+        </div>
         <div class="grid">
           <div>
             <label for="kb-key-select" data-i18n="select_key">Select Knowledge Base Key</label>
@@ -3881,6 +4183,7 @@ const I18N = {
   zh: {
     title: 'Knowledge Base 管理',
     back: '返回聊天',
+    show_tips_again: 'Tips',
     logout: '退出',
     kb_list: 'Knowledge Base 列表',
     select_key: '选择 Knowledge Base Key',
@@ -3933,11 +4236,31 @@ const I18N = {
     proposal_status_rejected: 'Rejected',
     kb_owner_meta_owned: 'You own this Knowledge Base version.',
     kb_owner_meta_shared: 'Shared by',
-    kb_owner_meta_proposal: 'You can suggest changes. The owner must approve them before they are published.'
+    kb_owner_meta_proposal: 'You can suggest changes. The owner must approve them before they are published.',
+    kb_status_empty: 'Select a Knowledge Base version to see ownership, publishing, and approval status.',
+    kb_status_section_owner: 'Owner',
+    kb_status_section_publish: 'Publishing',
+    kb_status_section_review: 'Review',
+    kb_status_owner_private: 'You own this private version.',
+    kb_status_owner_shared: 'You own this shared version.',
+    kb_status_publish_direct: 'Changes from this form publish immediately when you update the version.',
+    kb_status_publish_shared: 'Approved members see new changes immediately after you publish them.',
+    kb_status_shared_external_prefix: 'This version is owned by',
+    kb_status_publish_proposal: 'Changes from this form are not live yet. Submit an update proposal instead.',
+    kb_status_publish_proposal_review: 'The owner must approve the proposal before a new shared version is published.',
+    kb_status_copy_hint: 'If you need full control, copy this Knowledge Base and manage your own version.',
+    kb_status_review_pending_owner_suffix: 'pending proposal(s) are waiting for your review.',
+    kb_status_review_pending_mine_suffix: 'proposal(s) you submitted are still pending.',
+    kb_update_live: 'Version updated and published immediately.',
+    kb_review_live: 'Proposal approved and published as a new version.',
+    kb_review_rejected_msg: 'Proposal rejected. Shared content remains unchanged.',
+    kb_copy_live: 'Copy created. You now own this Knowledge Base and can publish changes directly.',
+    kb_proposal_pending_msg: 'Proposal submitted. No live content changed yet. The owner must approve it before a new version is published.'
   },
   en: {
     title: 'Knowledge Base Management',
     back: 'Back to Chat',
+    show_tips_again: 'Tips',
     logout: 'Log Out',
     kb_list: 'Knowledge Base List',
     select_key: 'Select Knowledge Base Key',
@@ -3990,7 +4313,26 @@ const I18N = {
     proposal_status_rejected: 'Rejected',
     kb_owner_meta_owned: 'You own this Knowledge Base version.',
     kb_owner_meta_shared: 'Shared by',
-    kb_owner_meta_proposal: 'You can suggest changes. The owner must approve them before they are published.'
+    kb_owner_meta_proposal: 'You can suggest changes. The owner must approve them before they are published.',
+    kb_status_empty: 'Select a Knowledge Base version to see ownership, publishing, and approval status.',
+    kb_status_section_owner: 'Owner',
+    kb_status_section_publish: 'Publishing',
+    kb_status_section_review: 'Review',
+    kb_status_owner_private: 'You own this private version.',
+    kb_status_owner_shared: 'You own this shared version.',
+    kb_status_publish_direct: 'Changes from this form publish immediately when you update the version.',
+    kb_status_publish_shared: 'Approved members see new changes immediately after you publish them.',
+    kb_status_shared_external_prefix: 'This version is owned by',
+    kb_status_publish_proposal: 'Changes from this form are not live yet. Submit an update proposal instead.',
+    kb_status_publish_proposal_review: 'The owner must approve the proposal before a new shared version is published.',
+    kb_status_copy_hint: 'If you need full control, copy this Knowledge Base and manage your own version.',
+    kb_status_review_pending_owner_suffix: 'pending proposal(s) are waiting for your review.',
+    kb_status_review_pending_mine_suffix: 'proposal(s) you submitted are still pending.',
+    kb_update_live: 'Version updated and published immediately.',
+    kb_review_live: 'Proposal approved and published as a new version.',
+    kb_review_rejected_msg: 'Proposal rejected. Shared content remains unchanged.',
+    kb_copy_live: 'Copy created. You now own this Knowledge Base and can publish changes directly.',
+    kb_proposal_pending_msg: 'Proposal submitted. No live content changed yet. The owner must approve it before a new version is published.'
   }
 };
 I18N.zh = I18N.en;
@@ -4006,10 +4348,16 @@ let proposalInbox = [];
 let submittedProposals = [];
 
 function t(key) { return (I18N[currentLang] && I18N[currentLang][key]) || key; }
-function setMsg(text, isWarn=false) {
+function setMsg(text, tone='ok') {
   const el = document.getElementById('msg');
   el.textContent = text || '';
-  el.classList.toggle('warn', !!isWarn);
+  const normalized = typeof tone === 'boolean' ? (tone ? 'warn' : 'ok') : String(tone || 'ok');
+  el.classList.remove('warn', 'info');
+  if (normalized === 'warn') {
+    el.classList.add('warn');
+  } else if (normalized === 'info') {
+    el.classList.add('info');
+  }
 }
 function applyI18n() {
   document.title = t('title');
@@ -4021,6 +4369,26 @@ function applyI18n() {
   renderVersionSelect();
   renderProposalLists();
   syncKBActionState();
+}
+function bannerStorageKey(id) {
+  return `novared_banner_dismissed_${id}`;
+}
+function syncBannerVisibility(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem(bannerStorageKey(id)) === '1'; } catch (_) {}
+  el.classList.toggle('hidden-banner', dismissed);
+}
+function dismissBanner(id) {
+  try { localStorage.setItem(bannerStorageKey(id), '1'); } catch (_) {}
+  syncBannerVisibility(id);
+}
+function showTipsAgain() {
+  for (const id of ['auth-status-banner', 'conversation-status-banner', 'kb-status-banner', 'groups-page-banner', 'group-status-banner', 'admin-status-banner']) {
+    try { localStorage.removeItem(bannerStorageKey(id)); } catch (_) {}
+  }
+  renderKBStatusBanner();
 }
 function setLang(lang) {
   currentLang = 'en';
@@ -4077,6 +4445,14 @@ function parseJSON(raw, fallback) {
 function stringify(value) {
   if (value === null || value === undefined) return 'null';
   return JSON.stringify(value, null, 2);
+}
+function escapeHtml(value) {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 function renderKBList() {
   const box = document.getElementById('kb-list');
@@ -4161,6 +4537,7 @@ function renderProposalCollection(containerId, proposals, allowReview=false) {
 function renderProposalLists() {
   renderProposalCollection('kb-proposal-inbox', proposalInbox, true);
   renderProposalCollection('kb-proposal-submitted', submittedProposals, false);
+  renderKBStatusBanner();
 }
 function renderGroupSelect() {
   const select = document.getElementById('kb-share-group');
@@ -4251,6 +4628,61 @@ function fillForm(data) {
   onKBVisibilityChange();
   selectedKBData = data;
   syncKBActionState();
+  renderKBStatusBanner();
+}
+
+function renderKBStatusBanner() {
+  const box = document.getElementById('kb-status-banner');
+  const content = document.getElementById('kb-status-banner-content');
+  if (!box || !content) return;
+  if (!selectedKBData) {
+    box.className = 'status-banner info';
+    content.textContent = t('kb_status_empty');
+    syncBannerVisibility('kb-status-banner');
+    return;
+  }
+
+  const isOwner = !!(me && selectedKBData.owner_id === me.id);
+  const pendingInboxCount = proposalInbox.filter((item) =>
+    item.kb_key === selectedKBData.kb_key &&
+    Number(item.base_version) === Number(selectedKBData.version) &&
+    item.status === 'pending'
+  ).length;
+  const myPendingCount = submittedProposals.filter((item) =>
+    item.kb_key === selectedKBData.kb_key &&
+    Number(item.base_version) === Number(selectedKBData.version) &&
+    item.status === 'pending'
+  ).length;
+
+  const lines = [];
+  let tone = 'info';
+
+  if (isOwner) {
+    tone = pendingInboxCount ? 'warn' : 'ok';
+    const ownerText = selectedKBData.visibility === 'private'
+      ? t('kb_status_owner_private')
+      : `${t('kb_status_owner_shared')} ${selectedKBData.share_group_name ? `(${selectedKBData.share_group_name})` : ''}`.trim();
+    lines.push(`<div class="line"><strong>${escapeHtml(t('kb_status_section_owner'))}</strong>${escapeHtml(ownerText)}</div>`);
+    const publishText = selectedKBData.visibility === 'private'
+      ? t('kb_status_publish_direct')
+      : `${t('kb_status_publish_direct')} ${t('kb_status_publish_shared')}`;
+    lines.push(`<div class="line"><strong>${escapeHtml(t('kb_status_section_publish'))}</strong>${escapeHtml(publishText)}</div>`);
+    if (pendingInboxCount) {
+      lines.push(`<div class="line"><strong>${escapeHtml(t('kb_status_section_review'))}</strong>${pendingInboxCount} ${escapeHtml(t('kb_status_review_pending_owner_suffix'))}</div>`);
+    }
+  } else {
+    tone = 'warn';
+    lines.push(`<div class="line"><strong>${escapeHtml(t('kb_status_section_owner'))}</strong>${escapeHtml(t('kb_status_shared_external_prefix'))} ${escapeHtml(selectedKBData.owner_username || 'another user')}.</div>`);
+    lines.push(`<div class="line"><strong>${escapeHtml(t('kb_status_section_publish'))}</strong>${escapeHtml(t('kb_status_publish_proposal'))} ${escapeHtml(t('kb_status_publish_proposal_review'))}</div>`);
+    if (myPendingCount) {
+      lines.push(`<div class="line"><strong>${escapeHtml(t('kb_status_section_review'))}</strong>${myPendingCount} ${escapeHtml(t('kb_status_review_pending_mine_suffix'))}</div>`);
+    }
+    lines.push(`<div class="line"><strong>${escapeHtml(t('kb_status_section_review'))}</strong>${escapeHtml(t('kb_status_copy_hint'))}</div>`);
+  }
+
+  box.className = `status-banner ${tone}`;
+  content.innerHTML = lines.join('');
+  syncBannerVisibility('kb-status-banner');
 }
 
 function syncKBActionState() {
@@ -4266,6 +4698,7 @@ function syncKBActionState() {
     if (proposalBtn) proposalBtn.style.display = 'none';
     if (deleteBtn) deleteBtn.disabled = true;
     if (ownerMeta) ownerMeta.textContent = '';
+    renderKBStatusBanner();
     return;
   }
   const isOwner = !!(me && selectedKBData.owner_id === me.id);
@@ -4287,6 +4720,7 @@ function syncKBActionState() {
       ownerMeta.textContent = '';
     }
   }
+  renderKBStatusBanner();
 }
 function collectPayload() {
   return {
@@ -4366,7 +4800,7 @@ async function updateVersion() {
     await refreshKBList();
     await loadProposalLists();
     await loadSelectedVersion();
-    setMsg(t('update_ok'));
+    setMsg(t('kb_update_live'));
   } catch (e) {
     const msg = e instanceof SyntaxError ? t('invalid_json') : e.message;
     setMsg(`${t('load_failed')}: ${msg}`, true);
@@ -4381,7 +4815,7 @@ async function submitProposal() {
     const payload = collectPayload();
     await api(`/api/kb/${encodeURIComponent(key)}/${version}/proposals`, {method:'POST', body:JSON.stringify(payload)});
     await loadProposalLists();
-    setMsg(t('kb_proposal_success'));
+    setMsg(t('kb_proposal_pending_msg'), 'info');
   } catch (e) {
     const msg = e instanceof SyntaxError ? t('invalid_json') : e.message;
     setMsg(`${t('kb_proposal_failed')}: ${msg}`, true);
@@ -4412,7 +4846,7 @@ async function copyVersion() {
     await changeKBKey();
     document.getElementById('kb-version-select-page').value = String(data.version);
     await loadSelectedVersion();
-    setMsg(t('kb_copy_success'));
+    setMsg(t('kb_copy_live'));
   } catch (e) {
     setMsg(`${t('kb_copy_failed')}: ${e.message}`, true);
   }
@@ -4430,7 +4864,7 @@ async function reviewProposal(proposalId, action) {
     if (selectedKBData) {
       await changeKBKey();
     }
-    setMsg(action === 'approve' ? t('proposal_status_approved') : t('proposal_status_rejected'));
+    setMsg(action === 'approve' ? t('kb_review_live') : t('kb_review_rejected_msg'), action === 'approve' ? 'ok' : 'warn');
   } catch (e) {
     setMsg(`${t('load_failed')}: ${e.message}`, true);
   }
@@ -4522,6 +4956,38 @@ GROUPS_HTML = """
     .small { font-size:12px; color:#5b6b80; }
     .ok { color:#0f766e; }
     .warn { color:#b91c1c; }
+    .status-banner {
+      border:1px solid #d6dfec;
+      border-radius:12px;
+      padding:10px 40px 10px 12px;
+      line-height:1.45;
+      margin-bottom:10px;
+      background:#f7fbff;
+      color:#1d426f;
+      position:relative;
+    }
+    .status-banner.hidden-banner { display:none; }
+    .status-banner.info { background:#f7fbff; color:#1d426f; }
+    .status-banner.warn { background:#fff7ea; color:#7a4a00; border-color:#f2d29d; }
+    .status-banner.ok { background:#f2fcf8; color:#0f6a55; border-color:#b8e2d7; }
+    .status-banner .line strong { color:#0f1b2d; }
+    .status-banner-close {
+      position:absolute;
+      top:7px;
+      right:8px;
+      width:24px;
+      height:24px;
+      padding:0;
+      border:0;
+      border-radius:999px;
+      background:transparent;
+      color:inherit;
+      font-size:17px;
+      line-height:1;
+      box-shadow:none;
+      opacity:.72;
+    }
+    .status-banner-close:hover { transform:none; box-shadow:none; opacity:1; background:rgba(10,103,211,.08); }
     @media (max-width: 980px) {
       .layout { grid-template-columns:1fr; }
       .top { flex-direction:column; align-items:flex-start; }
@@ -4541,11 +5007,18 @@ GROUPS_HTML = """
       <h2 data-i18n="title">Group Management</h2>
       <div class="toolbar">
         <button onclick="backToApp()" data-i18n="back">Back to Chat</button>
+        <button onclick="showTipsAgain()" data-i18n="show_tips_again">Tips</button>
         <button onclick="logout()" data-i18n="logout">Log Out</button>
       </div>
     </div>
 
     <div class="layout">
+      <div class="card card-span-2">
+        <div class="status-banner info dismissible" id="groups-page-banner">
+          <button type="button" class="status-banner-close" onclick="dismissBanner('groups-page-banner')" aria-label="Close">×</button>
+          <div class="status-banner-content" data-i18n="group_page_status">Every user joins General Group automatically. Leaving a group removes access to that group's shared chats and shared Knowledge Bases.</div>
+        </div>
+      </div>
       <div class="card">
         <h3 data-i18n="create_group">Create Group</h3>
         <div class="row">
@@ -4573,6 +5046,10 @@ GROUPS_HTML = """
         <div class="header-row">
           <h3 data-i18n="members">Members</h3>
           <select id="manage-group-select" onchange="changeManageGroup()"></select>
+        </div>
+        <div class="status-banner info dismissible" id="group-status-banner">
+          <button type="button" class="status-banner-close" onclick="dismissBanner('group-status-banner')" aria-label="Close">×</button>
+          <div class="status-banner-content" id="group-status-banner-content" data-i18n="group_status_empty">Select a group to see ownership, approval, and shared access rules.</div>
         </div>
         <div id="manage-groups" class="manage-groups">
           <div class="group-panel">
@@ -4609,6 +5086,7 @@ const I18N = {
   zh: {
     title: '组管理',
     back: '返回聊天',
+    show_tips_again: 'Tips',
     logout: '退出',
     create_group: '创建组',
     group_name: '组名称',
@@ -4645,6 +5123,13 @@ const I18N = {
     auth_expired: '登录已过期，请重新登录',
     not_approved: '当前组成员资格未批准，暂不可查看详情',
     admin_only: '仅组管理员可查看审批请求并执行管理操作',
+    group_page_status: 'Every user joins General Group automatically. Leaving a group removes access to that group\\'s shared chats and shared Knowledge Bases.',
+    group_status_empty: 'Select a group to see ownership, approval, and shared access rules.',
+    group_status_manage: 'You can manage approvals, invites, member removal, and admin transfer for this group.',
+    group_status_member_view: 'You can review the member list here, but invitations, approvals, and admin transfer stay with the group admins.',
+    group_status_general: 'General Group is the default shared workspace for all users. Leaving it removes access to default shared sample chats and shared Knowledge Bases.',
+    group_status_requests: 'Pending join requests require admin approval. Invited users must accept the invite themselves before they become members.',
+    group_status_shared: 'Only approved members can view chats and Knowledge Bases shared to this group.',
     confirm_leave_group: '确认退出这个组吗？',
     confirm_delete_group: '确认解散这个组吗？该组共享内容会转为私有。',
     confirm_remove_member: '确认将该成员移出组吗？',
@@ -4655,6 +5140,7 @@ const I18N = {
   en: {
     title: 'Group Management',
     back: 'Back to Chat',
+    show_tips_again: 'Tips',
     logout: 'Log Out',
     create_group: 'Create Group',
     group_name: 'Group name',
@@ -4691,6 +5177,13 @@ const I18N = {
     auth_expired: 'Your session expired. Please sign in again.',
     not_approved: 'Your membership is not approved yet. Group details are unavailable.',
     admin_only: 'Only group admins can review requests and run management actions.',
+    group_page_status: 'Every user joins General Group automatically. Leaving a group removes access to that group\\'s shared chats and shared Knowledge Bases.',
+    group_status_empty: 'Select a group to see ownership, approval, and shared access rules.',
+    group_status_manage: 'You can manage approvals, invites, member removal, and admin transfer for this group.',
+    group_status_member_view: 'You can review the member list here, but invitations, approvals, and admin transfer stay with the group admins.',
+    group_status_general: 'General Group is the default shared workspace for all users. Leaving it removes access to default shared sample chats and shared Knowledge Bases.',
+    group_status_requests: 'Pending join requests require admin approval. Invited users must accept the invite themselves before they become members.',
+    group_status_shared: 'Only approved members can view chats and Knowledge Bases shared to this group.',
     confirm_leave_group: 'Leave this group?',
     confirm_delete_group: 'Delete this group? Shared content under this group will become private.',
     confirm_remove_member: 'Remove this member from the group?',
@@ -4717,11 +5210,34 @@ function setLang(lang) {
   applyI18n();
   renderAll();
 }
+function bannerStorageKey(id) {
+  return `novared_banner_dismissed_${id}`;
+}
+function syncBannerVisibility(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem(bannerStorageKey(id)) === '1'; } catch (_) {}
+  el.classList.toggle('hidden-banner', dismissed);
+}
+function dismissBanner(id) {
+  try { localStorage.setItem(bannerStorageKey(id), '1'); } catch (_) {}
+  syncBannerVisibility(id);
+}
+function showTipsAgain() {
+  for (const id of ['auth-status-banner', 'conversation-status-banner', 'kb-status-banner', 'groups-page-banner', 'group-status-banner', 'admin-status-banner']) {
+    try { localStorage.removeItem(bannerStorageKey(id)); } catch (_) {}
+  }
+  syncBannerVisibility('groups-page-banner');
+  renderManageGroupDetails();
+}
 function applyI18n() {
   document.title = t('title');
   document.documentElement.lang = 'en';
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+  syncBannerVisibility('groups-page-banner');
+  syncBannerVisibility('group-status-banner');
 }
 async function api(url, options={}) {
   const method = (options.method || 'GET').toUpperCase();
@@ -4782,6 +5298,33 @@ function canManageGroup(group) {
 function canRemoveMember(group, member) {
   if (!canManageGroup(group) || !member || !me) return false;
   return Number(member.user_id) !== Number(me.id);
+}
+function renderGroupStatusBanner(group) {
+  const box = document.getElementById('group-status-banner');
+  const content = document.getElementById('group-status-banner-content');
+  if (!box || !content) return;
+  if (!group) {
+    box.className = 'status-banner info';
+    content.textContent = t('group_status_empty');
+    syncBannerVisibility('group-status-banner');
+    return;
+  }
+
+  const lines = [];
+  if (canManageGroup(group)) {
+    lines.push(`<div class="line"><strong>${t('admin')}:</strong> ${t('group_status_manage')}</div>`);
+  } else {
+    lines.push(`<div class="line"><strong>${t('member')}:</strong> ${t('group_status_member_view')}</div>`);
+  }
+  if (group.name === 'General Group') {
+    lines.push(`<div class="line"><strong>General Group:</strong> ${t('group_status_general')}</div>`);
+  }
+  lines.push(`<div class="line"><strong>${t('requests')}:</strong> ${t('group_status_requests')}</div>`);
+  lines.push(`<div class="line"><strong>Shared Access:</strong> ${t('group_status_shared')}</div>`);
+
+  box.className = `status-banner ${canManageGroup(group) ? 'ok' : 'info'}`;
+  content.innerHTML = lines.join('');
+  syncBannerVisibility('group-status-banner');
 }
 function renderAll() {
   renderMyGroups();
@@ -4936,6 +5479,7 @@ function renderManageGroupDetails() {
     select.appendChild(option);
     select.disabled = true;
     container.style.display = 'none';
+    renderGroupStatusBanner(null);
     return;
   }
 
@@ -4957,8 +5501,11 @@ function renderManageGroupDetails() {
     membersBox.innerHTML = `<div class="item small">${t('no_data')}</div>`;
     requestsBox.innerHTML = `<div class="item small">${t('no_data')}</div>`;
     toggleManageActions(false);
+    renderGroupStatusBanner(null);
     return;
   }
+
+  renderGroupStatusBanner(group);
 
   if (group.memberError) {
     membersBox.innerHTML = `<div class="item small warn">${group.memberError}</div>`;
@@ -5305,6 +5852,35 @@ ADMIN_HTML = """
       width:max-content;
       max-width:100%;
     }
+    .status-banner {
+      border:1px solid var(--line);
+      border-radius:12px;
+      padding:10px 40px 10px 12px;
+      margin-bottom:12px;
+      background:#f7fbff;
+      color:#1d426f;
+      line-height:1.45;
+      position:relative;
+    }
+    .status-banner strong { color:#0f1b2d; }
+    .status-banner.hidden-banner { display:none; }
+    .status-banner-close {
+      position:absolute;
+      top:7px;
+      right:8px;
+      width:24px;
+      height:24px;
+      padding:0;
+      border:0;
+      border-radius:999px;
+      background:transparent;
+      color:inherit;
+      font-size:17px;
+      line-height:1;
+      box-shadow:none;
+      opacity:.72;
+    }
+    .status-banner-close:hover { transform:none; box-shadow:none; opacity:1; background:rgba(10,103,211,.08); }
     *::-webkit-scrollbar { width:10px; height:10px; }
     *::-webkit-scrollbar-thumb { background:#c7d5e8; border-radius:999px; border:2px solid rgba(255,255,255,.9); }
     *::-webkit-scrollbar-track { background:transparent; }
@@ -5328,8 +5904,14 @@ ADMIN_HTML = """
       <h2 data-i18n="title">User Management</h2>
       <div class="toolbar">
         <button onclick="back()" data-i18n="back">Back to Chat</button>
+        <button onclick="showTipsAgain()" data-i18n="show_tips_again">Tips</button>
         <button onclick="logout()" data-i18n="logout">Log Out</button>
       </div>
+    </div>
+
+    <div class="status-banner dismissible" id="admin-status-banner">
+      <button type="button" class="status-banner-close" onclick="dismissBanner('admin-status-banner')" aria-label="Close">×</button>
+      <div class="status-banner-content" data-i18n="admin_status_banner"><strong>Admin controls:</strong> New users join General Group automatically. Disabling an account blocks sign-in but does not delete that user's chats, groups, or Knowledge Bases.</div>
     </div>
 
     <div class="card">
@@ -5372,6 +5954,7 @@ const I18N = {
     page_title: '用户管理',
     title: '用户管理',
     back: '返回聊天',
+    show_tips_again: 'Tips',
     logout: '退出',
     create_user: '创建用户',
     username: '用户名',
@@ -5396,12 +5979,14 @@ const I18N = {
     created_failed: '创建失败',
     request_failed: '请求失败',
     prompt_new_password: '输入新密码（至少8位）',
+    admin_status_banner: 'Admin controls: New users join General Group automatically. Disabling an account blocks sign-in but does not delete that user\\'s chats, groups, or Knowledge Bases.',
     reset_ok: '密码已重置'
   },
   en: {
     page_title: 'User Management',
     title: 'User Management',
     back: 'Back to Chat',
+    show_tips_again: 'Tips',
     logout: 'Log Out',
     create_user: 'Create User',
     username: 'Username',
@@ -5426,6 +6011,7 @@ const I18N = {
     created_failed: 'Create failed',
     request_failed: 'Request failed',
     prompt_new_password: 'Enter new password (at least 8 characters)',
+    admin_status_banner: 'Admin controls: New users join General Group automatically. Disabling an account blocks sign-in but does not delete that user\\'s chats, groups, or Knowledge Bases.',
     reset_ok: 'Password reset successfully'
   }
 };
@@ -5443,6 +6029,7 @@ function applyI18n() {
   document.documentElement.lang = 'en';
   document.querySelectorAll('[data-i18n]').forEach((el) => { el.textContent = t(el.dataset.i18n); });
   document.querySelectorAll('[data-i18n-placeholder]').forEach((el) => { el.placeholder = t(el.dataset.i18nPlaceholder); });
+  syncBannerVisibility('admin-status-banner');
 }
 
 function setLang(lang) {
@@ -5450,6 +6037,30 @@ function setLang(lang) {
   localStorage.setItem('nova_lang', currentLang);
   applyI18n();
   loadUsers();
+}
+
+function bannerStorageKey(id) {
+  return `novared_banner_dismissed_${id}`;
+}
+
+function syncBannerVisibility(id) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  let dismissed = false;
+  try { dismissed = localStorage.getItem(bannerStorageKey(id)) === '1'; } catch (_) {}
+  el.classList.toggle('hidden-banner', dismissed);
+}
+
+function dismissBanner(id) {
+  try { localStorage.setItem(bannerStorageKey(id), '1'); } catch (_) {}
+  syncBannerVisibility(id);
+}
+
+function showTipsAgain() {
+  for (const id of ['auth-status-banner', 'conversation-status-banner', 'kb-status-banner', 'groups-page-banner', 'group-status-banner', 'admin-status-banner']) {
+    try { localStorage.removeItem(bannerStorageKey(id)); } catch (_) {}
+  }
+  syncBannerVisibility('admin-status-banner');
 }
 
 async function api(url, options={}) {
